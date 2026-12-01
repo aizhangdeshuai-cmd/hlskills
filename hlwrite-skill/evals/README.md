@@ -9,6 +9,8 @@
 
 同类题号须唯一。同时评测两类时，交付题号与路由统计分组也须分别命名。已有本地流程把题集放在评分脚本旁的 `cases.json` 时，可以省略 `--cases`。
 
+复测随库角色时可选用[角色交付题集](role-methods.json)。从仓库根设置 `SUITE=hlwrite-skill/evals/role-methods.json`，运行下方的 `blind delivery`。题号末尾数字之前是本题使用的角色名。分别运行两道预约变更题，检验角色能否按产品包的实际接收状态选对交接版本。给答题者传单道盲测题面，评分条件留给独立复核人。
+
 ```sh
 python3 hlwrite-skill/evals/evaluate.py --cases "$SUITE" blind routing
 python3 hlwrite-skill/evals/evaluate.py --cases "$SUITE" blind delivery
