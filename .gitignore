@@ -63,6 +63,7 @@ docs/*/.product-archived
 /hlkb/examples/blacklist-api.md
 /hlkb/examples/blacklist-state-machine.md
 /hlwrite-skill/evals/cases.json
+/hlwrite-skill/evals/role-quality.json
 /docs/review/20??-??-??-*.md
 /docs/review/evals/
 /docs/review/local-index.md

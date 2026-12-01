@@ -41,10 +41,10 @@ erDiagram
 ## 关键约束(跨表)
 
 - 项目**不强制数据库外键**(便于快速迭代),关系完整性靠应用层校验
-- `blacklist.company_id + id_type + id_number` 在 `status='ACTIVE'` 下软唯一(v3 方案 C,详见 `db/blacklist.md`)
+- `blacklist.company_id + id_type + id_number` 在 `status='ACTIVE'` 下软唯一(v3 方案 C,详见 `knowledge/db/blacklist.md`)
 
 ## 关联
 
-- 单表详情: `db/{table}.md`
-- 取代决策: `adr/0001-bl12-restore-strategy.md`
-- 状态流转: `state-machines/blacklist.md`
+- 单表详情: `knowledge/db/{table}.md`
+- 取代决策: `knowledge/adr/0001-bl12-restore-strategy.md`
+- 状态流转: `knowledge/state-machines/blacklist.md`

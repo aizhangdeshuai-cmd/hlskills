@@ -1,6 +1,6 @@
 """Select a PRD guide, discover version directories, and manage handoff markers."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 import re
@@ -170,6 +170,9 @@ def main():
         cmd.add_argument("project", type=Path)
         if command == "resolve":
             cmd.add_argument("version", help="版本号或相对于项目的完整版本目录，也可为绝对路径")
+        elif command == "new":
+            cmd.add_argument("--output-root", choices=[root.as_posix() for root in ROOTS],
+                             default=ROOTS[0].as_posix(), help="新包所在目录，默认 knowledge/doc")
         elif command == "retro":
             cmd.add_argument("version", nargs="?", help="仅显示选定包及该编号的旧复盘")
     cmd = sub.add_parser("mark")
@@ -220,7 +223,18 @@ def main():
     project = args.project.resolve(strict=True)
     if not project.is_dir():
         raise ValueError(f"项目目录不存在：{project}")
-    versions = discover(project)
+    # Both roots share the same version sequence.
+    with locked_directory(project) if args.command == "new" else nullcontext():
+        versions = discover(project)
+        next_number = int(versions[-1].name[1:]) + 1 if versions else 1
+        if args.command == "new":
+            directory = project / args.output_root / f"v{next_number}"
+            try:
+                directory.mkdir(parents=True, exist_ok=False)
+            except FileExistsError:
+                raise ValueError(f"版本目录已被创建：{directory}。请重新列出目录，再选择续写或新建。") from None
+            print(directory)
+            return
     if args.command == "resolve":
         print(resolve_version(project, versions, args.version))
         return
@@ -233,19 +247,10 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return
 
-    next_number = int(versions[-1].name[1:]) + 1 if versions else 1
     next_dir = ROOTS[0] / f"v{next_number}"
-    if args.command == "new":
-        # Do not silently adopt a directory created concurrently.
-        try:
-            (project / next_dir).mkdir(parents=True, exist_ok=False)
-        except FileExistsError:
-            raise ValueError(f"版本目录已被创建：{next_dir}。请重新列出目录，再选择续写或新建。") from None
-        print(project / next_dir)
-    else:
-        rows = [{"version": p.name, "path": str(p.relative_to(project)), "state": state(p)}
-                for p in versions]
-        print(json.dumps({"versions": rows, "next": str(next_dir)}, ensure_ascii=False))
+    rows = [{"version": p.name, "path": str(p.relative_to(project)), "state": state(p)}
+            for p in versions]
+    print(json.dumps({"versions": rows, "next": str(next_dir)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

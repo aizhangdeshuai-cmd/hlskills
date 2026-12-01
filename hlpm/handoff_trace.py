@@ -10,6 +10,12 @@ from case_assertions import check_case_assertions
 BL = r"BL-[0-9]+"
 AC = r"AC-[0-9]+"
 TC = r"TC-[0-9]+"
+BUSINESS_VALUE = re.compile(
+    r"\d+(?:[.．]\d+)?\s*(?:条|笔|次|件|个|人|页|天|小时|分钟|秒|元|块|%|ms|毫秒|KB|MB|GB)"
+    r"|[A-Za-z_][A-Za-z0-9_]*=\d+(?:[.．]\d+)?"
+    r"|\d+\s*/\s*\d+(?:\s*/\s*\d+)*"
+)
+ORDINAL = re.compile(r"第\s*\d+\s*(?:条|章|节|款|步)")
 NUMBER = re.compile(r"[+\-−]?(?:\d+(?:[,，]\d{3}(?!\d))*(?:[.．]\d+)?|[.．]\d+)(?:[eE][+\-]?\d+)?")
 HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.+)")
 SECTION = r"(?:§?[0-9]+(?:\.[0-9]+)*[.、]?\s+)?"
@@ -211,6 +217,12 @@ def check_prd(path, *, enterprise=False, module=False, customer_outline=None, sp
         if PLACEHOLDER.fullmatch(row["验收点"].strip("`")):
             raise ValueError(f"{location} {ac} 缺少可观察的验收结果")
         owners[ac] = owner
+    duplicate = {}
+    for ac, (row, _, location) in prd.items():
+        key = re.sub(r"\s+", "", row["验收点"])
+        if key in duplicate:
+            raise ValueError(f"{location} {ac} 的验收点与 {duplicate[key]} 重复，请合并或写明差异")
+        duplicate[key] = f"{location} {ac}"
     missing = cards.keys() - set(owners.values())
     if missing:
         locations = "、".join(f"{key}（{cards[key]}）" for key in sorted(missing))
@@ -275,6 +287,30 @@ def check_ac_value(prd, ac, context, expected):
         raise ValueError(f"{label} 复算预期「{expected}」，正文为「{actual}」")
 
 
+def check_value_declarations(plan, prd, cases):
+    """Require a declared value assertion or waiver for non-UI numeric expectations."""
+    if plan.get("case_assertions"):
+        return
+    waiver = plan.get("assertions_waiver")
+    if waiver is not None:
+        if (not isinstance(waiver, dict)
+                or not all(isinstance(waiver.get(field), str) and waiver[field].strip()
+                           for field in ("reason", "origin"))):
+            raise ValueError("assertions_waiver 须写明 reason 与 origin")
+        return
+    if any(case.get("pages") for case in plan["scenarios"]):
+        return
+    values = [row["验收点"] for row, _, _ in prd.values()]
+    values += [row["预期结果"] for row, _, _ in cases.values()]
+    hits = [value for value in values if BUSINESS_VALUE.search(ORDINAL.sub("", value))]
+    if hits:
+        sample = "；".join(value[:60] for value in hits[:3])
+        raise ValueError(
+            "未登记 case_assertions，且非 UI 验收中含数值预期："
+            f"{sample}。请在 acceptance-plan.json 登记断言，或写 assertions_waiver 说明理由与确认人"
+        )
+
+
 def check_trace(root, plan, *, require_prd_results=False):
     by_tc = {s["id"]: set(s["acs"]) for s in plan["scenarios"]}
     by_ac = defaultdict(set)
@@ -294,6 +330,7 @@ def check_trace(root, plan, *, require_prd_results=False):
     cases_path = root / "test-cases.md"
     cases = defined_cases(cases_path)
     check_case_coverage(cases_path, cases, by_tc, "确认计划")
+    check_value_declarations(plan, prd, cases)
     outcome_count = check_case_assertions(root, plan, cases, prd, require_prd_results)
 
     matrix = list(tables(root / "consistency-matrix.md"))

@@ -1,6 +1,7 @@
 """Install and remove only the hook handlers owned by hlkb-hooks."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -11,8 +12,23 @@ from pathlib import Path
 TAG = "# hlkb-hooks managed command\n"
 SENTINEL_TEXT = "Created by hlkb-hooks\n"
 
+# Exact command fingerprints of the untagged default, java and ehr hooks.
+# Old installs must remain identifiable even after the active presets change.
+LEGACY_HASHES = {
+    "PreToolUse": {
+        "7a01ff16d32d1ed180f0b8fdbbe283204d6cf6c860c6dd24341e1735967531c4",
+        "b22e7551fba9a60b56383af5328899289adced4a0fbb5e7144199594f64fea58",
+        "ed825f4448760403231500e73a9ced3767e103490ad0dd79366f7e2a5450e237",
+    },
+    "PostToolUse": {
+        "c26cf2b38f1c7db3bbc95dca2061c78378f6b6c91c7794873fb3692fd3bfbf76",
+        "09efcd10c610f308e52ad647759d47dc8b33965a22410aa3d48c61cbb2d99e0a",
+        "c3738e5fc3d578d8ed137363bf49d70f48aac37b6c22f9a96543c2dc7d59faad",
+    },
+}
 
-def commands(p, legacy=False):
+
+def commands(p):
     # Preset fragments are embedded in a shell case or a quoted ERE.
     for key, pattern in p.items():
         if not re.fullmatch(r"[A-Za-z0-9_./*?|()+^-]+", pattern):
@@ -20,8 +36,8 @@ def commands(p, legacy=False):
         if key.endswith("_globs") and not re.fullmatch(r"[A-Za-z0-9_./*?^-]+(?:\|[A-Za-z0-9_./*?^-]+)*", pattern):
             raise ValueError(f"Invalid shell glob in {key}: {pattern!r}")
     read_input = "jq -r '.tool_input.command'"
-    command_input = read_input if legacy else 'printf "%s\\n" "$CMD"'
-    pre_cmd = (("" if legacy else f"CMD=$({read_input}); ") +
+    command_input = 'printf "%s\\n" "$CMD"'
+    pre_cmd = (f"CMD=$({read_input}); "
         f"{command_input} | grep -qE '^[[:space:]]*git commit' || exit 0; "
         f"{command_input} | grep -qE 'no-verify|\\[skip-kb-sync\\]' && exit 0; "
         "([ -f .hlskills ] || [ -d knowledge ]) || exit 0; "
@@ -78,12 +94,18 @@ def commands(p, legacy=False):
     return {"PreToolUse": ("Bash", pre_cmd), "PostToolUse": ("Write|Edit|MultiEdit", post_cmd)}
 
 
-def update(settings, previous, legacy, desired):
+def is_legacy_hook(event, handler):
+    command = handler.get("command")
+    return (handler.get("type") == "command" and isinstance(command, str)
+            and hashlib.sha256(command.encode()).hexdigest() in LEGACY_HASHES[event])
+
+
+def update(settings, previous, desired):
     hooks = settings.get("hooks", {})
     if not desired and not hooks:
         return
     settings["hooks"] = hooks
-    for event, legacy_commands in legacy.items():
+    for event in LEGACY_HASHES:
         groups = hooks.get(event, [])
         kept = []
         found_old = False
@@ -91,7 +113,7 @@ def update(settings, previous, legacy, desired):
             handlers = []
             for handler in group["hooks"]:
                 command = handler.get("command", "")
-                if handler.get("type") == "command" and command in legacy_commands:
+                if is_legacy_hook(event, handler):
                     found_old = True
                 elif not (handler.get("type") == "command" and command.startswith(TAG)):
                     handlers.append(handler)
@@ -100,7 +122,7 @@ def update(settings, previous, legacy, desired):
         if found_old:
             # Old installers overwrote this event. Recover its original groups when available.
             for group in previous.get("hooks", {}).get(event, []):
-                if group not in kept and not any(h.get("command") in legacy_commands for h in group["hooks"]):
+                if group not in kept and not any(is_legacy_hook(event, h) for h in group["hooks"]):
                     kept.append(group)
         if event in desired:
             matcher, command = desired[event]
@@ -125,11 +147,9 @@ def main():
     backup = settings.with_suffix(".json.hlkb-hooks.bak")
     sentinel = Path(".hlskills")
     presets = json.loads(Path(__file__).with_name("presets.json").read_text())
-    rendered = {name: commands(spec["patterns"], legacy=True) for name, spec in presets.items()}
-    legacy = {event: {pair[event][1] for pair in rendered.values()} for event in rendered["default"]}
     desired = {}
     if not args.uninstall:
-        if args.preset in rendered:
+        if args.preset in presets:
             desired = commands(presets[args.preset]["patterns"])
         elif Path(args.preset).is_file():
             desired = commands(json.loads(Path(args.preset).read_text())["patterns"])
@@ -139,16 +159,16 @@ def main():
     lock = os.open(".", os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        apply(settings, backup, sentinel, legacy, desired, args)
+        apply(settings, backup, sentinel, desired, args)
     finally:
         os.close(lock)
 
 
-def apply(settings, backup, sentinel, legacy, desired, args):
+def apply(settings, backup, sentinel, desired, args):
     original = settings.read_text() if settings.exists() else "{}"
     data = json.loads(original)
     previous = json.loads(backup.read_text()) if backup.is_file() else {}
-    update(data, previous, legacy, desired)
+    update(data, previous, desired)
     changed = data != json.loads(original)
     if args.dry_run:
         print("dry-run:", settings.resolve(), "配置将更新" if changed else "配置无变化")

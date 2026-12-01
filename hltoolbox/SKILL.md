@@ -15,7 +15,7 @@ description: hlskills 的专项工具入口，覆盖方案评审、体验对比�
 | autoplan | 在一份计划里依次检查产品目标、交互、实现、开发体验；每个问题绑定文件或需求，合并重复项，末尾列决策人与验收条件。 |
 | retro | 选定起止提交和交付目标，从 diff、缺陷、验收记录里各取证据，记录做成了什么、哪里返工、下轮验证哪项改进；按 [hlkb](../hlkb/SKILL.md) 的版本复盘路径落盘。 |
 | design-consultation | 按 [hldesign](../hldesign/SKILL.md) 确定现有规范、受众和布局，给出适用于当前产品的颜色、字体、间距和交互态。 |
-| design-review | 通过 [hlbrowse](../hlbrowse/SKILL.md) 获取不同视口与关键状态的截图，再按 [hla11y](../hla11y/SKILL.md) 查焦点、键盘与错误反馈。每条意见对应画面或元素。 |
+| design-review | 优先用开发工具自带浏览器获取约定视口及关键状态的截图，取证能力不足时用 [hlbrowse](../hlbrowse/SKILL.md)。按 [hla11y](../hla11y/SKILL.md) 查焦点、键盘与错误反馈。每条意见对应画面或元素。 |
 | design-shotgun | 对同一主要任务用相同内容生成若干布局方案；覆盖相同默认/空/错误状态，按用户目标、可访问性和实现成本比较后保留选定方案。 |
 | benchmark | 明确被测路径、输入规模、浏览器或运行时版本；在相同环境多次运行基线和候选，区分冷/热启动，保留原始读数、中位数与范围，列出差值。噪声覆盖差值时报告结论不确定。 |
 | land-and-deploy | 用 [hlrelease](../hlrelease/SKILL.md) 检查目标提交与测试，再用 [hldeploy](../hldeploy/SKILL.md) 发布后检查。沿用用户对推送和目标环境的授权，记录版本、健康结果、回滚点。 |

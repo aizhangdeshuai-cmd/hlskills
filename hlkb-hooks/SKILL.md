@@ -5,7 +5,7 @@ description: 一键把"代码改动→knowledge/ 同步"的 PreToolUse+PostToolU
 
 # hlkb-hooks ── 知识库强同步 hooks
 
-> 属于 `hlskills` 技能系统。配套 `hlkb`(项目知识库)使用,**单文件、单职责**:把同步检查机械化进 Claude Code 的 PreToolUse / PostToolUse,**不接管** hlpm / hldev / hlchain 流程。
+> 属于 `hlskills` 技能系统。配套 `hlkb`(项目知识库)使用,**单文件、单职责**:把同步检查机械化进 Claude Code 的 PreToolUse / PostToolUse,产品与开发的交接由 hlpm、hldev 负责。
 
 > ## ⚠️ 能力边界声明(先读)
 >
@@ -50,7 +50,7 @@ bash hlkb-hooks/install.sh --preset=java
 1. 缺少哨兵时创建带安装器标记的 `.hlskills`；保留原有哨兵
 2. 已有设置首次改写前备份为 `.claude/settings.local.json.hlkb-hooks.bak`，已有备份保留
 3. 保留原事件和处理器，追加带归属标记的 hooks(具体正则见 `presets.json` 当前选中的 preset,本节只列 default):
-   - **PreToolUse(Bash)** ── `git commit` 时检查 `git diff --cached --name-only`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi|hl-flow 改动但没对应 `knowledge/api|tests` 条目 → exit 2 阻断
+   - **PreToolUse(Bash)** ── `git commit` 时检查 `git diff --cached --name-only`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi 改动但没对应 `knowledge/api|tests` 条目 → exit 2 阻断
    - **PostToolUse(Write|Edit|MultiEdit)** ── 改完文件立即 stdout 提示「🔔 接口/数据库/枚举/错误码/测试 请同步 knowledge/」
 
 ### 第 2 步:验证
@@ -151,7 +151,6 @@ bash hlkb-hooks/verify-paths.sh . --strict
 
 ## 不在本技能范围
 
-- ❌ **不接管 hlpm / hldev / hlchain 流程** —— 本技能只装 hooks,不调其他子技能
 - ❌ **不改 `hlhooks/SKILL.md`** —— hooks 协议说明单一可信源在根 `hlhooks/SKILL.md`,本文件只引用不重复
 - ❌ **不替你写 knowledge 条目** —— hook 只检查"改 src/** 有没有同时改 knowledge/**",内容质量靠 executor / analyst / architect 各自负责
 - ❌ **不做 Codex / Cursor 适配** —— 那些平台没 hooks,需用 `AGENTS.md` 铁律（见 README「平台支持分级」）

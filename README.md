@@ -1,59 +1,28 @@
 # hlskills
 
-> HL 项目开发技能合集 — 33 项子技能 + 19 个 Agent,覆盖产品→开发→测试→发布→部署全流程
+> HL 项目开发技能合集 — 30 项子技能 + 19 个 Agent,覆盖产品→开发→测试→发布→部署全流程
 
-## 5 分钟快速上手
+## 快速上手
 
-**第一次用?** 先跑 `Skill hlquickstart` —— 5 分钟内用 2 个 mock 场景让你**实际看到** AI 按文档一步步做事是什么体验,而不是读 33 项 SKILL.md 想象。详见 [`hlquickstart/SKILL.md`](./hlquickstart/SKILL.md)。
+按本次要交付的结果选择技能。下表以订单导出为例。
 
-### 我该用哪个? — 5 字口诀
+| 本次目标 | 调用示例 |
+|---|---|
+| 澄清需求、写 PRD 或准备开发交接包 | `Skill hlpm "为订单列表增加 CSV 导出，准备开发交接包"` |
+| 按已确认的产品包开发 | `Skill hldev "实现 knowledge/doc/v1/ 中约定的导出功能"` |
+| 验收候选版本 | `Skill hltest "按已确认的用例验证候选提交的导出结果"` |
+| 排查已有功能缺陷 | `Skill hlbug "导出结果缺少筛选后的最后一条订单"` |
+| 查询项目知识和依据 | `Skill hlkb "订单导出有哪些已确认的限制？找出现行规则和证据位置"` |
 
-| 场景 | 用什么 |
-|------|--------|
-| 演示/学习 hlskills 怎么用 | `Skill hlquickstart` (5 分钟) |
-| 单人/小团队, 想自己跑完一条需求 | `Skill hl-flow` (按范围执行，UI 变更核对设计与浏览器行为，CLI/API 验证命令或接口，含发布部署) |
-| 产品+开发分工, 先产品段产 PRD/设计 | `Skill hlpm`（可只写 PRD、增加可演示原型或准备完整交接包），完整包由 `Skill hldev` 接手 |
-| 一次跑完需求→开发→测试→发布→部署 | `Skill hlchain` (编排 6 阶段, Agent 按顺序自觉加载) |
-| 改代码/修 bug | `Skill hldev` (接手 knowledge/) 或 `Skill hlbug` (14 步排查) |
+`hlpm`、`hldev`、`hltest`、`hlbug` 启动时检查项目 `AGENTS.md` 和长期知识库。开发工具的全局 `AGENTS.md` 已有完整的 12 条规则时，项目直接继承。全局规则不全时，经用户同意，只向项目文件追加它自身缺少的条目，使项目独立具备全部 12 条。同一任务交接时沿用用户的选择。每条规则的反例与做法可按编号查阅。[项目启动检查](hlkb/SKILL.md#项目启动检查) · [12 条反例与做法](hlkb/examples/agent-rule-examples.md)
 
-详细对比见下方 [子技能速览](#子技能速览)。
+提交项目代码时，默认把 `knowledge/` 中的正式文档和引用附件随代码提交。首次建库的新文件也会纳入，用户明确指定的排除范围优先。[代码与知识库一起提交](hlgit/SKILL.md#代码与知识库一起提交)
 
-## 🚨 v16 子技能改名迁移说明
+一次请求可以指定多个阶段。例如「先澄清订单导出需求，确认后实现，独立测试通过就把候选版本交给我」。执行者依次使用 `hlpm`、`hldev` 和 `hltest`，在约定的终点交付。准备发布时由 `hlrelease` 核对候选和发布授权，部署由 `hldeploy` 核对远端发布记录及目标环境授权。其他任务见[子技能速览](#子技能速览)。
 
-> **重要**:v16 起子技能改名为三件套。如果你是老用户,请对照下表更新引用:
+## 旧名迁移
 
-| 旧名 (≤v15) | 新名 (v16+) | 变化 |
-|--------------|------------|------|
-| `hlpm` (28 步单人全流程) | **`hl-flow`** | 改名,流程不变(28 步单人自跑) |
-| `hlpmnew` (0→1 41 步) | **(删除)** | 功能与 `hl-flow` 重复,移除 |
-| `hlnew` (新项目分析 18 步) | **(删除)** | 功能由 `hllegacy`(旧项目分析)/ `hl-flow` 覆盖,移除 |
-| `hlpm-product` (23 步产品段) | **`hlpm`** | 改名(原 hlpm 删除后,占这个名字) |
-| `hlpm-dev` (15 步开发段) | **`hldev`** | 改名 |
-
-**新三件套**:
-- **`hl-flow`**:单人/小团队自跑全流程(28 步)
-- **`hlpm`**:产品段（按本次目标交付 PRD、可演示原型或开发测试交接包）
-- **`hldev`**:开发段(15 步,从产品段接手到部署上线)
-
-**典型调用示例**:
-
-```text
-# 单人跑全流程
-Skill hl-flow "为登录功能加短信验证码"
-
-# 产品+开发分工
-Skill hlpm "为订单列表加导出 CSV"
-# 评审通过后,产品段产物交接给开发段:
-Skill hldev "开始开发 knowledge/doc/v1/ 里的适用交付物（5 项必出，3 项按条件）"
-
-# 一次跑完全链路 (由 Agent 按文档顺序自觉加载 hlpm→hldev→hlrelease→hldeploy, 中间可调 hlbug/hltest)
-Skill hlchain "为订单列表加导出 CSV"
-
-# 跨会话查项目知识
-Skill hlkb "上次为什么调整退款重试？找出现行规则和证据位置"
-```
-
-**如果有团队已有引用旧名的脚本/AGENTS.md**:把 `/hlpm` → `/hl-flow`、`/hlpm-product` → `/hlpm`、`/hlpm-dev` → `/hldev` 即可。`/hlpmnew` 和 `/hlnew` 没有对应新名,删掉。
+`hlquickstart`、`hl-flow`、`hlchain` 已退役。已有脚本或项目说明如调用这些入口，请按实际交付目标更新。v15 及更早版本的 `hlpm` 曾负责单人全流程，当前同名技能只负责产品段。旧名 `hlpm-product` 对应当前的 `hlpm`，`hlpm-dev` 对应 `hldev`。`hlpmnew` 和 `hlnew` 已移除。
 
 ## ⚠️ 能力边界声明(请先读)
 
@@ -77,26 +46,17 @@ Skill hlkb "上次为什么调整退款重试？找出现行规则和证据位�
 
 ## 核心特性
 
-- **33 项子技能**(含 `hlquickstart` 快速上手 + `hlchain` 全流程编排 + `hlkb` 项目知识库):需求分析、PRD、设计、开发、测试、发布、部署、Git 规范、API 设计、数据库迁移、错误处理、编码标准、无障碍、ADR 等
+- **30 项子技能**覆盖需求分析、PRD、设计、开发、测试、发布、部署、Git 规范、API 设计、数据库迁移、错误处理、编码标准、无障碍和架构决策记录等任务。
 - **19 个 Agent**:analyst / executor / code-reviewer / security-reviewer / verifier / designer / test-engineer 等专业角色
 - **多角色协作**:`hlpm` （产品段，含交付后复盘） + `hldev` (开发段 15 步),支持"产品+开发"分工 + 重量评审会签 + 三项强同步 + 拒收机制
-- **全流程编排**:`hlchain` 由 Agent 按文档顺序自觉加载 hlpm → hldev → hlrelease → hldeploy 全链路(中间可调 hlbug/hltest), 不必手动一次次调各技能(无真编排器 runtime, 靠 Agent 自觉 + 用户手动打断)
 - **一体化保障**:按条件核对产品交付物，通过一致性矩阵追踪业务规则、状态机、权限、非功能要求与代码实现
 
 ## 子技能速览
 
-**`hl-flow` vs `hlchain` 边界**：
-- **`hl-flow`** = 单人/小团队自跑全流程（28 步已含发布部署）。**全流程能力内置**。
-- **`hlchain`** = 编排器，**依次调 `hlpm → hldev → hlrelease → hldeploy`** 6 阶段。**主价值是多角色分工 + 阶段间停下评审/发布**。
-
-**单人项目**用 `hl-flow`(一条龙跑完)。**多角色分工**用 `hlpm` + `hldev`(产品段产 PRD 后停下,开发段接手,阶段间自己把控节奏)。**想一次编排跑完全链路**用 `hlchain`(内部按顺序串 hlpm→hldev→hlrelease→hldeploy,少手动切换)。
-
 | 场景 | 技能 | 命令 |
 |------|------|------|
-| 全流程编排（Agent 按文档顺序自觉加载 6 阶段） | `hlchain` | `Skill hlchain` (编排 hlpm→hldev→hlrelease→hldeploy + hlbug/hltest) |
-| 新功能/新项目开发（单人跑, 28 步自含发布部署） | `hl-flow` | `Skill hl-flow` (28 步) |
-| 多角色协作-产品段 | `hlpm` | `Skill hlpm` （各文档分别询问是否进行 5 角色评审） |
-| 多角色协作-开发段 | `hldev` | `Skill hldev` (15 步, 含 4 维防御) |
+| 产品需求与交接 | `hlpm` | `Skill hlpm`（按本期范围交付，分别询问是否评审 PRD、原型和测试用例） |
+| 接收交接包并开发 | `hldev` | `Skill hldev` (15 步, 含 4 维防御) |
 | 旧项目分析/重构/Bug 修复 | `hllegacy` / `hlrefactor` / `hlbug` | — |
 | UI 设计与指定竞品还原 | [hldesign](./hldesign/SKILL.md) | `/hldesign` |
 | 审查/无障碍 | `hlreview` / `hla11y` | — |
@@ -105,7 +65,7 @@ Skill hlkb "上次为什么调整退款重试？找出现行规则和证据位�
 | 测试/发布/部署 | `hltest` / `hlrelease` / `hldeploy` | — |
 | Git/API/DB/错误/编码 | `hlgit` / `hlapi` / `hldb` / `hlerror` / `hlcode` | — |
 | 基础设施 | `hlsetup` / `hlhooks` / `hl-permission` / `hlmemory` / `hlkb` | — |
-| 浏览器实时 QA | [hlbrowse](./hlbrowse/SKILL.md) | 仓库内命令行工具，支持页面交互、证据截图与性能检查 |
+| 浏览器验证 | [hlbrowse](./hlbrowse/SKILL.md) | 日常使用开发工具自带浏览器，本库提供原型与竞品对照及备用命令行工具 |
 | 市场与竞品调研 | [hlresearch](./hlresearch/SKILL.md) | `Skill hlresearch` |
 | 录屏分析与演示交付 | [hlmedia](./hlmedia/SKILL.md) | `Skill hlmedia` |
 | 规划、基准测试与文档等 16 项专项流程 | [hltoolbox](./hltoolbox/SKILL.md) | `Skill hltoolbox` |

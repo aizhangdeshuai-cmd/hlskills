@@ -62,7 +62,7 @@
 | `created_by` / `removed_by` / `restored_by` | `user.id` | 多对一(无显式 FK 约束) |
 | `superseded_by` | `blacklist.id` | 自引用多对一(无显式 FK 约束) |
 
-> 注: 项目不强制使用数据库外键(便于快速迭代),应用层校验。ER 图见 `er-diagram.md`。
+> 注: 项目不强制使用数据库外键(便于快速迭代),应用层校验。ER 图见 `knowledge/db/er-diagram.md`。
 
 ## 状态枚举扩展历史
 
@@ -71,7 +71,7 @@
 | v1 | `ACTIVE`, `REMOVED` | 初始 |
 | v3 | + `SUPERSEDED`, `HISTORICAL` | BL-12 恢复 + 合并 + 预留归档 |
 
-详见 `knowledge/enums/blacklist-status.md` + `state-machines/blacklist.md`
+详见 `knowledge/enums/blacklist-status.md` + `knowledge/state-machines/blacklist.md`
 
 ## 关键变更(v3 BL-12 方案 C 软唯一索引)
 
@@ -100,12 +100,12 @@ CREATE UNIQUE INDEX uniq_blacklist_active
 效果:
 - 阻止同证件号多条 ACTIVE
 - 允许同证件号多条 REMOVED / SUPERSEDED
-- 恢复时可同证件号合并(参见 `state-machines/blacklist.md`)
+- 恢复时可同证件号合并(参见 `knowledge/state-machines/blacklist.md`)
 
 ## 关联
 
 - ADR: `knowledge/adr/0001-bl12-restore-strategy.md`
-- 业务规则: `knowledge/doc/v3/prd.md §12 BL-12`
-- 状态机: `state-machines/blacklist.md`
-- 枚举: `enums/blacklist-status.md` + `enums/data-source.md`
+- 业务规则: `knowledge/doc/v3/prd.md` §12 BL-12
+- 状态机: `knowledge/state-machines/blacklist.md`
+- 枚举: `knowledge/enums/blacklist-status.md` + `knowledge/enums/data-source.md`
 - 迁移脚本: `migrations/v3_001_soft_unique_index.sql`

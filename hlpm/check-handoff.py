@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import hashlib
 from pathlib import Path
+import re
 import sys
 
 from acceptance_plan import SPEC_FILES, load_plan, role_entry_paths, scenario_viewport, source_format, spec_digest, spec_supplements
@@ -54,6 +55,25 @@ def verify_screenshots(root, images, plan):
             raise ValueError(f"{path.name} 为 {size[0]}×{size[1]}，约定视口为 {w}×{h}")
 
 
+PENDING_REVIEW = re.compile(r"待核|待审")
+
+
+def check_nfr(path):
+    """Reject placeholder-only non-functional requirements."""
+    text = path.read_text(encoding="utf-8")
+    if re.search(r"[{}]", text):
+        raise ValueError(f"{path.name} 仍有模板占位内容，请填写或写明不适用原因")
+    body = re.sub(r"^#{1,6}.*$", "", text, flags=re.M)
+    body = re.sub(r"[|*_>\-—–\s:：。，,.;；!！?？()（）\[\]]+", "", body)
+    body = re.sub(r"(?i)TBD|TODO|N/?A|待填写?|待定|待补(?:充)?|待确认|暂无|无", "", body)
+    if len(body) < 2:
+        raise ValueError(f"{path.name} 只有占位内容，请写适用的性能、安全与兼容性结论")
+
+
+def pending_review(path):
+    return bool(PENDING_REVIEW.search(path.read_text(encoding="utf-8")))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version_dir", type=Path)
@@ -63,6 +83,8 @@ def main():
                         help="预期交付的 HTML，相对于 design/，可重复传入")
     parser.add_argument("--files-only", action="store_true", help="仅盘点既有文件，不验证验收计划或交接")
     parser.add_argument("--spec-sha256", help="接收方从产品交接记录取得的定稿文档摘要")
+    parser.add_argument("--require-reviewed", action="store_true",
+                        help="自检仍标记待核/待审时失败，用于要求先完成评审的交接")
     args = parser.parse_args()
     if args.files_only and args.spec_sha256 is not None:
         parser.error("--spec-sha256 需要正式交接检查")
@@ -122,12 +144,18 @@ def main():
             missing.append(str(path.relative_to(root)))
     if missing:
         raise SystemExit("缺失或为空：" + "、".join(missing))
+    if not args.files_only:
+        check_nfr(root / "non-functional-requirements.md")
     categories = len(BASE_FILES) + sum(v == "yes" for v in (args.ui, args.screenshots, args.competitive))
     if args.files_only:
         print(f"{root}：{categories} 类适用交付物文件已盘点；尚未验证需求、用例或交互")
         return
     spec = spec_digest(root, args.spec_sha256)
     outcome_count = check_trace(root, plan, require_prd_results=format_version >= 3)
+    if pending_review(root / "handoff-self-check.md"):
+        if args.require_reviewed:
+            raise ValueError("自检仍含待核/待审项；请完成评审或记录用户免审，再交接")
+        print("注意：自检仍含待核/待审项，评审状态未核对")
     if plan_pages:
         from prototype_checks import check, observation_table
         from prototype_evidence import check_interactions
@@ -143,7 +171,12 @@ def main():
         raise ValueError("验收计划在交接检查期间发生变化，请重新检查")
     spec_digest(root, spec)
     print(f"{root}：{categories} 类交付物、来源关联和适用的原型证据已核对")
-    print(f"已逐值核对用例与断言的关键预期：{outcome_count} 项")
+    if outcome_count:
+        print(f"已逐值核对用例与断言的关键预期：{outcome_count} 项")
+    else:
+        print("未登记 case_assertions：本次未逐值核对数值")
+    if plan.get("assertions_waiver"):
+        print("数值断言豁免：" + plan["assertions_waiver"]["reason"])
     compared = [case["id"] for case in plan["scenarios"] if "reference" in case]
     if compared:
         print("已核对竞品与原型：" + "、".join(compared))

@@ -4,6 +4,7 @@
 
 | 来源与固定版本 | 本库入口与采用范围 |
 |---|---|
+| 本机技能 `karpathy-12-examples`（2026-12-01 核对，SKILL.md SHA-256 `c7d1696b558b2b4bbb4d8a48d5b4f6b7696ce21756f3ebdc87613509a527ffd3`） | [hlkb 的 12 条反例与做法](../hlkb/examples/agent-rule-examples.md) 按项目规则编号改写原有案例，第 6、10 条根据原文的触发信号和里程碑格式补写反例。 |
 | 用户提供的 codebase-doc-reverse.zip（2026-11-24 核对，SHA-256 `1884b9d7e313b807aefef85355f7ed3654c469c9def01e8e7eb209428a3bed92`） | [hllegacy](../hllegacy/SKILL.md) 将 P1–P6、S1/S1-L、D1 和阶段门禁映射到既有知识条目。提交统计、实测核验和归档使用本库实现。[九类交付物规范](../hllegacy/deliverables.md) |
 | [gstack v1.102.0.0](https://github.com/garrytan/gstack/releases/tag/v1.102.0.0) | [hlbrowse](../hlbrowse/SKILL.md) 提供独立浏览器驱动与迁移说明。[hltest](../hltest/SKILL.md)、[hldeploy](../hldeploy/SKILL.md) 用它收集 QA 和金丝雀证据。[hltoolbox](../hltoolbox/SKILL.md) 给出原索引中 16 项专项任务的本地做法。旧守护进程、真实浏览器 Cookie 导入和上游命令全集不在本库的兼容范围内。 |
 | [oh-my-claudecode v5.8.4](https://github.com/Yeachan-Heo/oh-my-claudecode/releases/tag/v5.8.4) | 19 个同名角色与 v4.15.0 基线逐一比对，正文有变化的是 debugger、explore、scientist。hlskills 随库分发适配后的角色、[比对记录](../hlreview/references/upstreams.md)和[原许可](../agents/LICENSE-OMC)。 |
@@ -19,4 +20,4 @@ hlskills 工作区与既有安装副本同源于提交 `70a2528`。本次合并�
 
 ## 验证
 
-从所选仓库根目录运行 `python3 hlsetup/install.py codex --check` 核对 Codex 安装来源，其他宿主可替换平台参数。验证业务页面时，按[浏览器操作与断言](../hlbrowse/SKILL.md#操作与断言)传入项目实际页面和预期结果。正式产品包按[交付清单](../hlpm/handoff-package.md)核验。
+从所选仓库根目录运行 `python3 hlsetup/install.py codex --check` 核对 Codex 安装来源，其他宿主可替换平台参数。验证业务页面时优先用开发工具自带浏览器操作目标页面并核对预期结果。需要备用驱动时按[浏览器操作与断言](../hlbrowse/SKILL.md#操作与断言)复验。正式产品包按[交付清单](../hlpm/handoff-package.md)核验。

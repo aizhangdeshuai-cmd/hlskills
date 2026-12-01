@@ -23,6 +23,23 @@ def is_skipped(case):
     return case.find("skipped") is not None or (case.get("status") or "").lower() in SKIPPED_STATUSES
 
 
+def junit_outcome(case):
+    name = case.get("name", "").strip()
+    failure = next((child for child in case if child.tag in FAILURE_TAGS), None)
+    if failure is None:
+        failure = next((child for child in case if child.tag in FLAKY_TAGS), None)
+    result = (case.get("status") or "").lower()
+    if failure is not None:
+        status = "failed"
+    elif is_skipped(case):
+        status = "skipped"
+    elif name and result in {"", "run", "passed", "success", "completed"}:
+        status = "passed"
+    else:
+        status = "invalid_evidence"
+    return name, status, failure
+
+
 def load_object(path):
     def unique_fields(pairs):
         fields = dict(pairs)
@@ -110,19 +127,7 @@ def junit_rows(path, identity, with_diagnostics=False, *, cases=None):
             errors = suite_errors | identity_errors({**metadata, **case_metadata}, identity, complete=True)
             invalid_identity.update(errors)
             identity_ok = not errors
-            name = case.get("name", "").strip()
-            failure = next((child for child in case if child.tag in FAILURE_TAGS), None)
-            if failure is None:
-                failure = next((child for child in case if child.tag in FLAKY_TAGS), None)
-            result = (case.get("status") or "").lower()
-            if failure is not None:
-                status = "failed"
-            elif is_skipped(case):
-                status = "skipped"
-            elif name and result in {"", "run", "passed", "success", "completed"}:
-                status = "passed"
-            else:
-                status = "invalid_evidence"
+            name, status, failure = junit_outcome(case)
             explicit = case_metadata.get("scenario")
             ids = list(dict.fromkeys(TC.findall(name)))
             if explicit is not None and explicit not in ids:

@@ -13,6 +13,7 @@ from reference_evidence import artifact, validate_reference_scope
 
 
 SPEC_FILES = ("prd.md", "test-cases.md", "non-functional-requirements.md")
+REGRESSION_ID = re.compile(r"REG-[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def spec_supplements(directory, prd):
@@ -59,6 +60,22 @@ def records(plan, name, prefix):
             raise ValueError(f"{name} 编号无效或重复：{key!r}")
         seen.add(key)
     return rows
+
+
+def regression_bindings(scenarios):
+    """Map each registered regression to the scenario signed off for it."""
+    bindings = {}
+    for scenario in scenarios:
+        ids = scenario.get("regressions", [])
+        if not isinstance(ids, list):
+            raise ValueError(f"{scenario['id']} 的 regressions 应为缺陷回归编号数组")
+        for key in ids:
+            if not isinstance(key, str) or not REGRESSION_ID.fullmatch(key):
+                raise ValueError(f"{scenario['id']} 的缺陷回归编号无效：{key!r}")
+            if key in bindings:
+                raise ValueError(f"缺陷回归编号 {key} 重复关联：{bindings[key]}、{scenario['id']}")
+            bindings[key] = scenario["id"]
+    return bindings
 
 
 def sources(plan):
@@ -273,7 +290,9 @@ def load_plan(path):
         required.update(ids)
     covered = set()
     role_covered = set()
-    for row in records(plan, "scenarios", "TC"):
+    scenarios = records(plan, "scenarios", "TC")
+    regression_bindings(scenarios)
+    for row in scenarios:
         ids = acs(row)
         if not ids or ids - required:
             raise ValueError(f"{row['id']} 须关联有效来源中的 AC，实际为 {sorted(ids)}")

@@ -1,10 +1,10 @@
 # 浏览器与端到端验收
 
-根据产品约定的设备、页面和视口测试变更。使用已有 Playwright 测试与页面对象复用定位器和动作。在每个必测视口实际操作到用户看到结果，核对响应、可见对象和状态。记录动作前后画面、实测宽高与差异。视觉还原或对照竞品时沿用确认的基线和范围。[候选验收格式](acceptance-reports.md)
+根据产品约定的设备、页面和视口测试变更。日常走查优先用当前开发工具的浏览器，自动化回归沿用项目已有的 Playwright 测试与页面对象。在每个必测视口实际操作到用户看到结果，核对响应、可见对象和状态。记录动作前后画面、实测宽高与差异。视觉还原或对照竞品时沿用确认的基线和范围。[候选验收格式](acceptance-reports.md)
 
 ## 响应式和无障碍
 
-可用本库 `hlbrowse responsive` 浏览 375×812、768×1024、1280×720 的布局。产品另有视口时在该尺寸执行实际用例。检查遮挡、溢出、截断、Tab 次序、关闭弹窗后的焦点、错误提示播报，以及产品适用的触控目标尺寸和间距例外。失败时可用 `snapshot -a -o knowledge/qa/issue-01.png` 注明控件，附实测操作及反馈。[浏览器入口](../hlbrowse/SKILL.md) · [WCAG 2.5.8 与项目设计标准](../hla11y/SKILL.md#设计阶段)
+按产品约定的尺寸执行用例。需要手机、平板、桌面三种截图而现有工具无法采齐时，可用本库的 `responsive` 采集 375×812、768×1024、1280×720 三个视口。检查遮挡、溢出、截断、Tab 次序、关闭弹窗后的焦点、错误提示播报，以及产品适用的触控目标尺寸和间距例外。缺陷附上对应视口、操作和实测反馈。[备用浏览器命令](../hlbrowse/SKILL.md#操作与断言) · [WCAG 2.5.8 与项目设计标准](../hla11y/SKILL.md#设计阶段)
 
 ## 正式 CI 和重试
 
@@ -47,9 +47,11 @@ test('TC-01 空表导出', { annotation: [
 });
 ```
 
-在候选的干净检出跑项目正式全量命令，把生成的 `outputs/e2e.xml` 纳入本次执行清单。以下为 CI 判定示例，沿用本项目已确认的计划和提交变量，`QA_DIR` 指向本次运行目录。失败时也归档原始 JUnit、退出码、追踪和验收输出。补测时同一候选下保留原失败，正式放行需要修复后的一次完整运行。
+在候选的干净检出跑项目正式全量命令，把生成的 `outputs/e2e.xml` 纳入本次执行清单。以下 CI 示例以项目根为工作目录，`BASE` 为可解析的目标分支提交，`QA_DIR` 为本次运行目录。先核对[历史回归范围](regression.md)，再运行项目套件和验收。失败时也归档原始 JUnit、退出码、追踪和验收输出。补测时同一候选下保留原失败，正式放行需要修复后的一次完整运行。
 
 ```sh
+python3 "$HLTEST_DIR/regression.py" --root . --base "$BASE" --candidate "$CANDIDATE" \
+  --plan "$VERSION_DIR/acceptance-plan.json" > "$QA_DIR/regression-selection.json" || exit $?
 runner_status=0
 npx playwright test || runner_status=$?
 printf '%s\n' "$runner_status" > "$QA_DIR/playwright.exit"

@@ -1,7 +1,7 @@
 ---
 name: hlpm-path-conventions
 description: >-
-  按阶段说明交付文档的位置、版本目录、命名与归档规则。新版产品分册随同版 PRD 存入 knowledge/doc/vN/，兼容原 docs/vN/。用户询问输出路径、目录组织或文件命名时使用。
+  按阶段说明交付文档的位置、版本目录、命名与归档规则。产品分册随同版 PRD 存入选定版本目录，支持 knowledge/doc/vN/ 与 docs/vN/。用户询问输出路径、目录组织或文件命名时使用。
 ---
 
 # 交付文档完整目录规范
@@ -20,7 +20,7 @@ description: >-
 
 ### 0.1 发现版本
 
-从目标项目根运行随技能分发的 [version.py](version.py)。`HLPM_DIR` 指向本次加载的 hlpm 目录。`list` 只读扫描新根 `knowledge/doc/` 与旧根 `docs/` 的 `vN` 子目录，N 是从 1 起的整数。输出 JSON 的 `versions` 按数值排序，每项有 `version`、相对于项目的 `path` 和 `state`；`next` 是尚未创建的新根建议路径。
+从目标项目根运行随技能分发的 [version.py](version.py)。`HLPM_DIR` 指向本次加载的 hlpm 目录。`list` 只读扫描`knowledge/doc/` 与 `docs/` 两个根 的 `vN` 子目录，N 是从 1 起的整数。输出 JSON 的 `versions` 按数值排序，每项有 `version`、相对于项目的 `path` 和 `state`；`next` 是默认输出到 `knowledge/doc/` 时的建议路径。
 
 ```sh
 python3 "$HLPM_DIR/version.py" list .
@@ -31,15 +31,17 @@ VERSION_DIR=$(python3 "$HLPM_DIR/version.py" resolve . docs/v7) || exit 1
 ### 0.2 选择版本
 
 - 已指定版本目录时优先解析该目录。只给编号且两个根均有同号时，脚本列出两个实际目录并返回非零，待选定后继续。
-- 创建产品版本时，有 ready 或 rejected 包就列出实际目录，让用户选续写或新建；accepted 表示开发正在使用，completed 和 archived 作为历史保留。若没有待续写包，或用户已选新建，运行 `python3 "$HLPM_DIR/version.py" new .` 创建并取得绝对路径。编号取两根中的最大编号加 1，无历史版本时为 v1。
+- 创建产品版本时，有 ready 或 rejected 包就列出实际目录，让用户选续写或新建；accepted 表示开发正在使用，completed 和 archived 作为历史保留。新建时将命令返回的绝对路径用作 `VERSION_DIR`。使用知识库时运行 `python3 "$HLPM_DIR/version.py" new .`。按[项目启动检查](../hlkb/SKILL.md#项目启动检查)跳过建库时，优先复用已选的包或交付位置；需要新版本包时运行 `python3 "$HLPM_DIR/version.py" new "$PROJECT" --output-root docs`，创建 `docs/vN/`。编号取两根中的最大编号加 1，无历史版本时为 v1。
 - 开发段接收已交接的明确路径。缺少路径时选本次任务对应的可接收包，如有歧义先核对。accepted 版本可续办开发。conflict 表示已有互斥标记并存，应保留现场并核实记录后再继续。
 ### 0.2.1 旧版本原地续写
 
-在交付摘要写明版本目录和适用条件。后文用 `{version_dir}` 表示这一实际目录，`{ver}` 仅表示如 v7 的编号。新包创建在 `knowledge/doc/`，续修的文档、拒收单和标记全部写回选定目录。跨版本共享文档仍在 `knowledge/`。
+在交付摘要写明版本目录和适用条件。后文用 `{version_dir}` 表示这一实际目录，`{ver}` 仅表示如 v7 的编号。续修的文档、拒收单和标记全部写回选定目录。启用知识库时，跨版本共享文档放在 `knowledge/`。跳过建库时，在已选交付位置保存本期必需的设计、测试及交付证据。
 
 ### 0.2.2 包身份与复盘
 
-从项目根运行 `python3 "$HLPM_DIR/version.py" retro . "$VERSION_DIR"`。输出 `packages[0].package` 是包相对项目的路径，`report` 是该包唯一的复盘位置。例如 `docs/v7` 写到 `knowledge/retro/docs/v7.md`，`knowledge/doc/v7` 写到 `knowledge/retro/knowledge/doc/v7.md`。创建父目录后在报告首部登记实际包路径，各阶段按同一包和章节更新。阶段结论关联本次修订、验证日期，开发完成时记录候选 SHA 与完成日期。
+跳过建库时，将本期复盘写到所选包的 `$VERSION_DIR/retro.md`（或已约定的位置），产品与开发依次更新同一份记录。交接时给出实际路径。
+
+使用知识库时，从项目根运行 `python3 "$HLPM_DIR/version.py" retro . "$VERSION_DIR"`。输出 `packages[0].package` 是包相对项目的路径，`report` 是该包唯一的复盘位置。例如 `docs/v7` 写到 `knowledge/retro/docs/v7.md`，`knowledge/doc/v7` 写到 `knowledge/retro/knowledge/doc/v7.md`。创建父目录后在报告首部登记实际包路径，各阶段按同一包和章节更新。阶段结论关联本次修订、验证日期，开发完成时记录候选 SHA 与完成日期。
 
 早期的 `knowledge/retro/v7.md` 保存在原处。命令在 `legacy` 中列出旧文件及其可能对应的包。首次续办时依据旧记录中的包路径、交接记录或提交确认归属，再把该包已有的阶段结果和旧文件引用记入对应 `report`。同号旧文件归属不明或混有多包时，只采用能确认来源的部分，其余列入待核。统计按 `package` 去重，产品和开发的同包记录算一期。
 
@@ -200,7 +202,7 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 | 1 | 竞品分析报告 | `{version_dir}/analysis/competitive-analysis.md` | `analyst` 核证，主代理形成建议并写入 | 2b/2c |
 | 2 | PRD 及已选产品分册 | `{version_dir}/prd.md` 和 08、09 已选文件 | `analyst` 生成 → 写入文件 | 4 |
 | 3 | 设计稿 | `{version_dir}/design/<相对页面路径>.html` | `designer` | 6b |
-| 4 | 设计稿截图 | 与 HTML 同目录的 `screenshot-<文件主名>.png` | `designer` 调 `hlbrowse` | 6b.5 |
+| 4 | 设计稿截图 | 与 HTML 同目录的 `screenshot-<文件主名>.png` | `designer` 优先用开发工具自带浏览器 | [6b.5](design-stage.md#6b5-截图与回填) |
 | 5 | 验收标准与用例快照 | `{version_dir}/acceptance-criteria.md`（分册版）、`{version_dir}/test-cases.md` | `test-engineer`（产品验收用例） | 8 |
 | 6 | 非功能需求 | `{version_dir}/non-functional-requirements.md` | `analyst` 生成 → 写入文件 | 4 起草、10 交接复核 |
 | 7 | 一致性矩阵（关联验收编号与验证方法） | `{version_dir}/consistency-matrix.md` | `analyst` 生成 + `verifier` 验证 | 9.5 |

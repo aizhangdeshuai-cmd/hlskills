@@ -1,6 +1,6 @@
 ---
 name: hlskills
-description: hlskills 技能导航。用于了解本库有哪些技能、选择适合团队的工作流，或辨别产品、开发、单人交付与全流程入口。范围明确的产品需求、代码修复、API 或测试任务直接使用对应专项技能。
+description: hlskills 技能导航。用于了解本库有哪些技能、按任务选择产品、开发、测试或发布等专项技能。范围明确的产品需求、代码修复、API 或测试任务直接使用对应专项技能。
 ---
 # HL 项目开发技能合集
 
@@ -8,14 +8,12 @@ description: hlskills 技能导航。用于了解本库有哪些技能、选择�
 
 ## 子技能索引
 
-下表列出 33 项子技能，类型列区分流程/编排、纪律/参考与工具。点击名称读取工作流；随库提供的斜杠命令见[命令目录](.claude/commands)。
+下表列出 30 项子技能。点击名称读取使用说明。随库提供的斜杠命令见[命令目录](.claude/commands)。
 
 | 技能 | 类型 | 适用任务 |
 |---|---|---|
-| [hl-flow](hl-flow/SKILL.md) | 流程 | 单人或小团队从需求到交付，按 UI、API、CLI 选择验收方式 |
 | [hlpm](hlpm/SKILL.md) | 流程 | 按请求交付 PRD、可操作原型或正式开发测试交接包 |
 | [hldev](hldev/SKILL.md) | 流程 | 接收产品包，复用已有实现，交付可追溯的候选和验证记录 |
-| [hlchain](hlchain/SKILL.md) | 编排 | 编排产品、开发、发布与部署，按需接入缺陷修复和独立验收 |
 | [hllegacy](hllegacy/SKILL.md) | 流程 | 从源码梳理九类交付物、改动路径和验证方法，由 hlkb 归档 |
 | [hlrefactor](hlrefactor/SKILL.md) | 流程 | 先建立回归基线，再分模块重构和交付 |
 | [hlbug](hlbug/SKILL.md) | 流程 | 定位并复现缺陷，实施修复和回归验证 |
@@ -30,7 +28,7 @@ description: hlskills 技能导航。用于了解本库有哪些技能、选择�
 | [hlwrite-skill](hlwrite-skill/SKILL.md) | 规范 | 编写、评审和评测本库技能 |
 | [hladr](hladr/SKILL.md) | 规范 | 记录架构决策、备选方案和取代关系 |
 | [hltest](hltest/SKILL.md) | 质量 | 编制用例；按计划、候选和原始报告给出正式 QA 结论 |
-| [hlbrowse](hlbrowse/SKILL.md) | 质量 | 在浏览器中操作页面、检查视口、采集截图和性能证据 |
+| [hlbrowse](hlbrowse/SKILL.md) | 质量 | 原型与竞品的可复跑对照，或开发工具浏览器缺少能力时补充取证 |
 | [hlrelease](hlrelease/SKILL.md) | 发布 | 核对版本、变更日志、CI 与发布标签 |
 | [hldeploy](hldeploy/SKILL.md) | 发布 | 部署已确认版本，执行健康检查、观察及回滚 |
 | [hlgit](hlgit/SKILL.md) | 规范 | 分支、提交与协作约定 |
@@ -44,11 +42,10 @@ description: hlskills 技能导航。用于了解本库有哪些技能、选择�
 | [hlsetup](hlsetup/SKILL.md) | 工具 | 将本库安装到 Claude Code、Codex 或 Cursor |
 | [hlhooks](hlhooks/SKILL.md) | 工具 | 配置 Claude Code 的提交提醒、操作拦截及工具结果检查 |
 | [hl-permission](hl-permission/SKILL.md) | 工具 | 设置或恢复当前项目的工具授权 |
-| [hlquickstart](hlquickstart/SKILL.md) | 引导 | 用演示需求或缺陷快速熟悉技能 |
 
 ## 使用场景选择
 
-单人端到端任务使用 `hl-flow`。团队分工时，产品用 `hlpm` 交接，开发用 `hldev` 接收；需要统一编排到发布和部署时使用 `hlchain`，沿用各阶段的授权与放行条件。
+产品需求、PRD 或交接包选 `hlpm`，已有产品包且要实施时选 `hldev`。缺陷排查选 `hlbug`，候选验收选 `hltest`。用户一次委派多个阶段时，执行者在上游交付通过后将本版产物和证据直接交给对应技能，到约定终点交付。发布时由 `hlrelease` 核对候选和发布授权。部署时由 `hldeploy` 核对远端发布记录并确认目标环境授权。
 
 ## 角色与 Agent 映射（全局）
 
@@ -86,7 +83,7 @@ description: hlskills 技能导航。用于了解本库有哪些技能、选择�
 
 ## 交付文档清单
 
-按当前任务核对[单人流程的 12 类交付物](hl-flow/SKILL.md#交付文档清单)、[产品交接的 5 项必交与 3 项条件交付](hlpm/handoff-package.md)或[开发交付规范](hldev/verification.md)。产品分册版在测试阶段生成验收标准和详细用例，正式交接按同版矩阵追溯。
+按当前任务核对[产品交接的 5 项必交与 3 项条件交付](hlpm/handoff-package.md)或[开发交付规范](hldev/verification.md)。产品分册版在测试阶段生成验收标准和详细用例，正式交接按同版矩阵追溯。
 
 ## 专项工具
 

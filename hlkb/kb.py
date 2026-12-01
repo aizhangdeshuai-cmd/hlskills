@@ -4,6 +4,7 @@ from contextlib import closing
 import hashlib
 import heapq
 from itertools import chain, islice
+import json
 import os
 from pathlib import Path
 import re
@@ -11,12 +12,25 @@ import sqlite3
 import sys
 import tempfile
 
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+if __package__:
+    from .glossary import VERSION, expand_query, query_spans
+    from .project import project_setup
+    from .source_check import check_sources, issues_for_lines, markdown_lines
+else:
+    # The CLI is also launched with runpy.run_path by embedded hosts.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from glossary import VERSION, expand_query, query_spans
+    from project import project_setup
+    from source_check import check_sources, issues_for_lines, markdown_lines
+
 
 SEARCH_CHARS = 1100
 READ_CHARS = 2000
 TRUNCATED = '…（已截断）'
-# Keep URL paths, dotted names and hyphenated error codes searchable as literals.
-WORDS = re.compile(r'[\w/#.{][\w./:{}#-]*')
+GLOSSARY = 'knowledge/glossary.md'
+RECORD_START = re.compile(r'^\s*(?:[-*+]\s+|\d+[.)]\s+)?[*`]*((?:[a-z]+-)+)(\d+)(?![a-z0-9_-])', re.I)
 
 
 def markdown_files(base):
@@ -31,7 +45,8 @@ def markdown_files(base):
                     pending.append(Path(entry.path))
                 elif entry.name.lower().endswith('.md') and entry.is_file(follow_symlinks=False):
                     stat = entry.stat(follow_symlinks=False)
-                    stamp = f'{stat.st_ino}/{stat.st_size}/{stat.st_mtime_ns}/{stat.st_ctime_ns}'
+                    # Previous stamps indexed raw comments. Refresh those rows in place once.
+                    stamp = f'2/{stat.st_ino}/{stat.st_size}/{stat.st_mtime_ns}/{stat.st_ctime_ns}'
                     yield Path(entry.path), stamp
 
 
@@ -58,7 +73,10 @@ def refresh(db, base, project, fts):
         else:
             db.execute('UPDATE docs SET stamp=?, body=? WHERE rowid=?', (stamp, body, rowid))
             db.execute('DELETE FROM terms WHERE rowid=?', (rowid,))
-        value = (relative + '\n' + body).casefold()
+        indexed = body
+        if '<!--' in body:
+            indexed = '\n'.join(text for _, _, text in markdown_lines(enumerate(body.split('\n')), marker_identifier))
+        value = (relative + '\n' + indexed).casefold()
         db.execute('INSERT INTO terms(rowid, value) VALUES (?, ?)', (rowid, value))
     stale = [(rowid,) for rowid, _ in previous.values()]
     db.executemany('DELETE FROM terms WHERE rowid=?', stale)
@@ -77,39 +95,67 @@ def trigram_supported():
 
 HEADING = re.compile(r'^ {0,3}(#{1,6})[ \t]+')
 HEADING_STATUS = re.compile(r'[（(]([^（）()]+)[）)]\s*#*\s*$')
-STATUS_FIELD = re.compile(r'^[ >*_-]*(?:状态|status)[*:： \t]+', re.I)
+STATUS_FIELD = re.compile(r'^[ >*_-]*(?:状态|status)[*_ \t]*[:：][*_ \t]*', re.I)
 STATUS = re.compile(
-    r'(?P<old>已废弃|已弃用|已失效|已过期|已(?:被)?(?:取代|替代)|历史(?:版本|规则)|\b(?:deprecated|superseded|obsolete)\b)'
-    r'|(?P<pending>待裁决)|(?P<current>现行|当前(?:生效|有效|规则)|已生效|\b(?:current|active|accepted)\b)', re.I)
-STATUS_RANK = {'old': -2, 'pending': -1, 'current': 1}
+    r'(?:(?P<old>已废弃|已弃用|已失效|已过期|已(?:被)?(?:取代|替代)|历史(?:版本|规则)|deprecated|superseded|obsolete)'
+    r'|(?P<pending>待裁决|proposed)|(?P<current>现行(?:规则)?|当前(?:生效|有效|规则)|已生效|current|active|accepted)'
+    r'|(?P<label>计划中?|待核(?:实|验)?|待确认|未确认|待验证|按版本))'
+    r'[`*_]*(?=$|[\s,，。;；:：（(/])', re.I)
+STATUS_LABEL = {'old': '历史/已失效', 'pending': '待裁决', 'current': '现行'}
+STATUS_RANK = {'现行': 1, '状态未注明': 0, '历史/已失效': -2}
 
 
-def status(text, *, at_start=False):
-    match = STATUS.match(text) if at_start else STATUS.search(text)
-    if not match:
-        return 0
-    return STATUS_RANK[match.lastgroup]
+def status(text, *, exact=False):
+    value = text.strip(' >*`_\t')
+    match = STATUS.fullmatch(value) if exact else STATUS.match(value)
+    if match:
+        return STATUS_LABEL.get(match.lastgroup, match['label'])
 
 
-def sections(body):
+def declared_status(text):
+    known = status(text)
+    if known:
+        return known
+    # Only an explicit field or ADR status block can introduce a project-specific label.
+    label = re.split(r'[，,;；:：。（(]', text, maxsplit=1)[0].strip(' >*`_\t.')
+    if (re.fullmatch(r'[\w][\w /-]*', label)
+            and not re.match(r'参照|参考|参见|详见|见|see\b|refer(?:s)?\b', label, re.I)):
+        return excerpt(label, size=40)
+
+
+def marker_identifier(line):
+    """Return the machine identifier separately from the directive's hidden prose."""
+    legacy = re.fullmatch(r' {0,3}#{1,6}\s+[^<]+<!--[ \t]*(hllegacy:[a-z]+)[ \t]*-->[ \t#]*', line)
+    if legacy:
+        return legacy[1]
+    regression = re.fullmatch(r'[ \t]*<!--\s*hl-regression\s+(\{.+\})\s*-->[ \t]*', line)
+    if regression:
+        try:
+            record = json.loads(regression[1])
+        except (ValueError, RecursionError):
+            return ''
+        key = record.get('id') if isinstance(record, dict) else None
+        if isinstance(key, str) and re.fullmatch(r'REG-[A-Za-z0-9][A-Za-z0-9._-]*', key):
+            return key
+    return ''
+
+
+def sections(body, marker_terms=()):
     """Resolve explicit section/ADR status before emitting even the entry's title."""
     lines = body.split('\n')
-    starts = [(0, 0)]
-    states = [0]
+    starts = [(0, 0, '')]
+    states = ['状态未注明']
     stack = [(0, 0)]  # heading level and section index
     status_owner = None
-    fence = ''
-    for i, line in enumerate(lines):
+    def requested_marker(line):
+        key = marker_identifier(line)
+        return key if key.casefold() in marker_terms else ''
+
+    for i, line, searchable in markdown_lines(enumerate(lines), requested_marker if marker_terms else None):
+        lines[i] = searchable
+        if line is None:
+            continue
         stripped = line.strip()
-        if stripped.startswith(('~~~', '```')):
-            marker = stripped[0] * (len(stripped) - len(stripped.lstrip(stripped[0])))
-            if not fence:
-                fence = marker
-            elif marker.startswith(fence) and stripped == marker:
-                fence = ''
-            continue
-        if fence:
-            continue
         heading = HEADING.match(line)
         if heading:
             level = len(heading[1])
@@ -117,27 +163,28 @@ def sections(body):
                 stack.pop()
             parent = stack[-1][1]
             stack.append((level, len(starts)))
-            starts.append((i, parent))
-            suffix = HEADING_STATUS.search(line)
-            declared = status(suffix[1].strip(), at_start=True) if suffix else 0
-            states.append(declared or status(line))
-            title = line[heading.end():].strip(' #').casefold()
+            name = line[heading.end():].strip(' #')
+            starts.append((i, parent, name))
+            title = name.casefold()
+            suffix = HEADING_STATUS.search(title)
+            # A declaration may include a note, e.g. （已废弃，见 v2）.
+            label = re.split(r'[,，;；:：]|\s+by\s+', suffix[1], maxsplit=1)[0] if suffix else title
+            states.append(status(label, exact=True))
             status_owner = parent if title in ('状态', 'status') else None
         elif status_owner is not None and stripped:
-            declared = status(stripped.strip(' >*`'), at_start=True)
+            declared = declared_status(stripped)
             if declared:
                 states[status_owner] = declared
             status_owner = None
-        elif STATUS_FIELD.match(line):
-            declared = status(line)
+        elif field := STATUS_FIELD.match(line):
+            declared = declared_status(line[field.end():])
             if declared:
                 states[-1] = declared
 
     titles = ['']
-    for i, (start, parent) in enumerate(starts):
+    for i, (start, parent, title) in enumerate(starts):
         states[i] = states[i] or states[parent]
         if i:
-            title = HEADING.sub('', lines[start], count=1).strip(' #')
             titles.append(' › '.join(filter(None, (titles[parent], title))))
         end = starts[i + 1][0] if i + 1 < len(starts) else len(lines)
         if start < end:
@@ -149,77 +196,125 @@ def excerpt(line, focus='', size=155):
     return ('…' if start else '') + line[start:start + size] + ('…' if start + size < len(line) else '')
 
 
-def section_hits(path, body, words, phrase, *, handoff=False):
+def table_rows(lines):
+    """Map each Markdown table line to its header index and cells."""
+    rows = {}
+    header = None
+    previous = []
+    for index, prose, _ in markdown_lines(enumerate(lines)):
+        value = prose.strip() if prose else ''
+        cells = ([c.strip() for c in re.split(r'(?<!\\)\|', value.removeprefix('|').removesuffix('|'))]
+                 if '|' in value else [])
+        if not cells:
+            header = None
+        elif len(previous) == len(cells) and all(re.fullmatch(r':?-+:?', c) for c in cells):
+            header = index - 1
+            rows[header] = header, previous
+        if header is not None:
+            rows[index] = header, cells
+        previous = cells
+    return rows
+
+
+def section_hits(path, body, words, phrase, *, handoff=False, aliases=None):
     versions = {w: re.compile(r'(?<![a-z0-9])' + re.escape(w) + r'(?![a-z0-9]|\.\d)')
-                for w in words if re.fullmatch(r'v\d+(?:\.\d+)*', w)}
+                for w in words if VERSION.fullmatch(w)}
 
     identifiers = dict(versions)
-    if handoff:
-        identifiers.update({w: re.compile(r'(?<![a-z0-9_-])' + re.escape(w) + r'(?![a-z0-9_-])')
-                            for w in words if re.fullmatch(r'[a-z]+-?\d+', w)})
+    terms = set(words)
+    if aliases:
+        terms.update(name for names in aliases.values() for name in names)
+    for term in terms:
+        if term not in versions and re.fullmatch(r'(?:[a-z]+-)*[a-z]+-?\d+|reg-[a-z0-9][a-z0-9._-]*', term):
+            end = r'(?![a-z0-9_-]|\.[a-z0-9])' if term.startswith('reg-') else r'(?![a-z0-9_-])'
+            identifiers[term] = re.compile(r'(?<![a-z0-9_-])' + re.escape(term) + end)
+    required_ids = identifiers.keys() & set(words)
+    marker_terms = {w for w in words if w.startswith(('hllegacy:', 'reg-'))}
+
+    def contains(term, folded):
+        return term in folded and (term not in identifiers or identifiers[term].search(folded))
 
     def matched(folded):
-        return {w for w in words if w in folded and (w not in identifiers or identifiers[w].search(folded))}
+        hits = {w for w in words if contains(w, folded)}
+        if aliases:
+            hits.update(w for w, names in aliases.items()
+                        if w not in required_ids and any(contains(name, folded) for name in names))
+        return hits
 
-    path_terms = matched(path.casefold())
+    def focus_term(hits, folded):
+        if aliases:
+            hits = (name for word in hits for name in aliases.get(word, (word,)) if contains(name, folded))
+        return max(hits, key=lambda term: (len(term), term))
+
+    path_terms = matched(path.casefold()) | matched(Path(path).stem.casefold())
     any_hit = False
     first = None
-    labels = {-2: '历史/已失效', -1: '待裁决', 0: '状态未注明', 1: '现行'}
-    for inherited, title, offset, lines in sections(body):
+    for inherited, title, offset, lines in sections(body, marker_terms):
         title_terms = matched(title.casefold())
         named_versions = len(versions.keys() & (title_terms | path_terms))
         best = {}
         pending_table = False
+        status_column = None
+        rows = table_rows(lines)
         for index, line in enumerate(lines):
             line = line.strip()
-            if handoff:
-                # The first column names the subject of a row (e.g. AC or 待决事项).
-                if not line.startswith('|'):
-                    pending_table = False
-                elif index + 1 < len(lines) and re.match(r'^\s*\|\s*:?-{3,}', lines[index + 1]):
-                    pending_table = bool(re.search(r'待决|待确认|未确认', line.split('|')[1]))
+            state = inherited
+            if index in rows:
+                header, cells = rows[index]
+                if index == header:
+                    pending_table = handoff and bool(re.search(r'待决|待确认|未确认', cells[0]))
+                    status_column = next((i for i, cell in enumerate(cells)
+                                          if cell.strip(' *`').casefold() in
+                                          ('状态', '状态及依据', '生效状态', 'status')), None)
+                if pending_table:
+                    state = '待确认'
+                if index > header + 1 and status_column is not None and status_column < len(cells):
+                    value = cells[status_column].strip(' *`')
+                    state = status(value) or excerpt(value, size=40) or state
             if not line:
                 continue
             number = offset + index + 1
             if first is None:
-                first = number, f'[{"交接稿 · " if handoff else ""}{labels[inherited]}] {excerpt(line)}'
+                first = number, f'[{"交接稿 · " if handoff else ""}{state}] {excerpt(line)}'
             folded = line.casefold()
             hits = matched(folded)
             if not hits:
                 continue
-            # A table can put both an obsolete and a current record under the same heading.
-            state = inherited
-            if line.startswith('|'):
-                state = next((s for cell in line.strip('|').split('|')
-                              if (s := status(cell.strip(' *`'), at_start=True))), inherited)
             # Count the heading and this record together. Sibling sections and separate
             # table rows cannot contribute missing terms to this record's relevance.
             heading = index == 0 and bool(title)
             contextual = hits | title_terms
             neighbor = None
             extra = set()
-            if len(contextual) < len(words) and not heading and not line.startswith('|'):
+            if len(contextual) < len(words) and not heading and index not in rows:
+                current_record = RECORD_START.match(line)
                 for other in (index - 1, index + 1):
-                    if not (0 <= other < len(lines)) or lines[other].lstrip().startswith('|'):
+                    if not (0 <= other < len(lines)) or other in rows:
+                        continue
+                    other_record = RECORD_START.match(lines[other]) if current_record else None
+                    if (other_record and current_record[1].casefold() == other_record[1].casefold()
+                            and current_record[2] != other_record[2]):
                         continue
                     added = matched(lines[other].casefold()) - contextual
                     if len(added) > len(extra):
                         neighbor, extra = other, added
                 contextual |= extra
-            if versions and not versions.keys() <= (contextual | path_terms):
+            if required_ids and not required_ids <= (contextual | path_terms):
                 continue
-            subject = line.strip('|').split('|', 1)[0].casefold() if handoff and line.startswith('|') else ''
+            subject = rows[index][1][0].casefold() if handoff and index in rows else ''
             primary = handoff and Path(path).name in ('prd.md', 'test-cases.md')
-            score = (len(contextual), len(contextual | path_terms), len(matched(subject)), int(primary),
-                     named_versions, state, len(hits),
+            covered = len(contextual | path_terms)
+            complete = covered == len(words)
+            score = (complete, len(contextual), covered, len(matched(subject)), int(primary),
+                     named_versions, STATUS_RANK.get(state, -1), len(hits),
                      int(not heading), int(phrase in folded), sum(map(len, hits)))
             if state in best and score <= best[state][0]:
                 continue
-            focus = max(hits, key=lambda word: (len(word), word))
+            focus = focus_term(hits, folded)
             snippet = excerpt(line, focus)
             if heading:
                 for following, detail in enumerate(lines[1:], number + 1):
-                    if detail.lstrip().startswith('|'):
+                    if following - offset - 1 in rows:
                         break
                     if detail.strip() and not STATUS_FIELD.match(detail):
                         snippet += f' · L{following} {excerpt(detail.strip(), size=100)}'
@@ -227,35 +322,100 @@ def section_hits(path, body, words, phrase, *, handoff=False):
             elif title:
                 snippet = f'{excerpt(title, size=80)} · {snippet}'
             if neighbor is not None:
-                term = max(extra, key=lambda word: (len(word), word))
+                term = focus_term(extra, lines[neighbor].casefold())
                 snippet += f' · L{offset + neighbor + 1} {excerpt(lines[neighbor].strip(), term, size=100)}'
-            label = '待确认' if pending_table else labels[state]
-            snippet = f'[{"交接稿 · " if handoff else ""}{label}] {snippet}'
+            snippet = f'[{"交接稿 · " if handoff else ""}{state}] {snippet}'
+            if not complete:
+                snippet = '[部分命中] ' + snippet
             best[state] = score, number, snippet
         for score, number, snippet in best.values():
             any_hit = True
             yield tuple(-part for part in score), path, number, snippet
     if not any_hit and first and len(path_terms) == len(words):
-        yield (0, -len(path_terms), 0, 0, 0, 0, 0, 0, 0, 0), path, *first
+        number, snippet = first
+        yield (0, 0, -len(path_terms), 0, 0, 0, 0, 0, 0, 0, 0), path, number, '[仅路径命中] ' + snippet
+
+
+def query_hits(db, fts, words, phrase, limit, *, handoff=False, aliases=None, prefer_body=False):
+    conditions = []
+    params = []
+    scan_groups = []
+    if aliases:
+        conditions.append('path != ?')
+        params.append(GLOSSARY)
+    for word in words:
+        names = aliases.get(word, (word,)) if aliases else (word,)
+        if fts and len(names) <= 24 and all(len(name) >= 3 for name in names):
+            conditions.append('terms MATCH ?')
+            params.append(' OR '.join('"' + name.replace('"', '""') + '"' for name in names))
+        elif len(names) == 1:
+            conditions.append('instr(value, ?) > 0')
+            params.append(word)
+        else:
+            scan_groups.append(names)
+    if scan_groups:
+        # Short names cannot use trigrams. Match even large groups without expanding SQL combinations.
+        def has_names(text):
+            return all(any(name in text for name in names) for names in scan_groups)
+
+        db.create_function('has_glossary_names', 1, has_names)
+        conditions.append('has_glossary_names(value)')
+    sql = 'SELECT path, body FROM terms JOIN docs ON docs.rowid=terms.rowid WHERE '
+    rows = db.execute(sql + ' AND '.join(conditions), params)
+    hits = (hit for path, body in rows
+            for hit in section_hits(path, body, words, phrase, handoff=handoff, aliases=aliases))
+    # Keep the dictionary as a fallback without letting it hide literal body hits below --limit.
+    key = (lambda hit: (hit[1] == GLOSSARY, hit)) if prefer_body else None
+    return heapq.nsmallest(limit, hits, key=key)
 
 
 def matches(db, base, project, fts, words, phrase, limit):
     refresh(db, base, project, fts)
-    conditions = []
-    params = []
-    for word in words:
-        if fts and len(word) >= 3:
-            conditions.append('terms MATCH ?')
-            params.append('"' + word.replace('"', '""') + '"')
-        else:
-            conditions.append('instr(value, ?) > 0')
-            params.append(word)
-    sql = 'SELECT path, body FROM terms JOIN docs ON docs.rowid=terms.rowid WHERE '
-    rows = db.execute(sql + ' AND '.join(conditions), params)
+    db.execute('BEGIN')
     handoff = base != project / 'knowledge'
-    hits = (hit for path, body in rows
-            for hit in section_hits(path, body, words, phrase, handoff=handoff))
-    return heapq.nsmallest(limit, hits)
+    if handoff:
+        return query_hits(db, fts, words, phrase, limit, handoff=True)
+    row = db.execute('SELECT body FROM docs WHERE path=?', (GLOSSARY,)).fetchone()
+    groups = expand_query(row[0], phrase) if row else {}
+    # A registered multi-word name is a single condition in both passes.
+    hits = query_hits(db, fts, groups or words, phrase, limit, prefer_body=bool(groups))
+    if groups and (not hits or hits[0][1] == GLOSSARY or hits[0][0][0] == 0):
+        aliases = {word: names for word, names in groups.items() if len(names) > 1}
+        expanded = query_hits(db, fts, groups, phrase, limit, aliases=aliases)
+        if expanded and (not hits or hits[0][1] == GLOSSARY or expanded[0][0] < hits[0][0]):
+            hits = expanded
+    return flag_missing_sources(db, project, hits)
+
+
+def flag_missing_sources(db, project, hits):
+    """Annotate shortlisted excerpts using the same indexed revision as the search."""
+    warnings = {}
+    by_path = {}
+    counts = {}
+    for _, path, line, _ in hits:
+        by_path.setdefault(path, set()).add(line)
+    for path, wanted in by_path.items():
+        body, = db.execute('SELECT body FROM docs WHERE path = ?', (path,)).fetchone()
+        for _, _, offset, block in sections(body):
+            lines = {n for n in wanted if offset < n <= offset + len(block)}
+            if not lines:
+                continue
+            rows = table_rows(block)
+            candidates = ((offset + i + 1, text) for i, text in enumerate(block)
+                          if i not in rows or offset + i + 1 in lines)
+            checked = issues_for_lines(project, project / path, candidates, counts=counts)
+            for number, reference, reason in checked:
+                # Table rows are independent records. A broken citation in another row
+                # does not invalidate this row's rule.
+                table_row = number - offset - 1 in rows
+                affected = lines & {number} if table_row else lines.copy()
+                for n in affected:
+                    warnings[path, n] = f'[来源待复核 L{number} · {excerpt(reference, size=55)} · {reason}] '
+                lines -= affected
+                if not lines:
+                    break
+    return [(score, path, line, warnings.get((path, line), '') + snippet)
+            for score, path, line, snippet in hits]
 
 
 def cache_dirs(project):
@@ -303,9 +463,7 @@ def cached_matches(base, project, fts, words, phrase, limit):
 
 def search(base, project, query, limit):
     phrase = query.casefold().strip()
-    # Separate a Latin identifier immediately followed by Chinese text as well.
-    chunks = re.split(r'([\u3400-\u9fff]+)', phrase)
-    words = list(dict.fromkeys(w for chunk in chunks for w in WORDS.findall(chunk)))
+    words = list(dict.fromkeys(phrase[start:end] for start, end in query_spans(phrase)))
     if not words or len(phrase) > 400 or len(words) > 24:
         raise ValueError('请提供 1 至 24 个关键词，总长最多 400 字符')
     fts = trigram_supported()
@@ -378,8 +536,17 @@ def handoff_directory(project, selector):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', type=Path, default=Path.cwd(), help='项目根目录')
+    parser.add_argument('--root', help='项目根目录；项目启动检查和初始化须显式指定')
     commands = parser.add_subparsers(dest='command', required=True)
+    check = commands.add_parser('check-project', help='只读检查项目 AGENTS.md 和长期知识库')
+    init = commands.add_parser('init-project', help='补充用户已同意添加的缺项')
+    for command in (check, init):
+        source = command.add_mutually_exclusive_group()
+        source.add_argument('--tool-agents', type=Path, metavar='PATH',
+                            help='指定当前开发工具实际生效的全局 AGENTS.md，默认检查 Codex 配置')
+        source.add_argument('--no-tool-agents', action='store_true', help='当前工具没有全局 AGENTS.md')
+    init.add_argument('--add', choices=('agents', 'knowledge'), action='append', required=True,
+                      help='只添加指定项目，可重复传入')
     find = commands.add_parser('search', help='按关键词查询当前知识库')
     find.add_argument('query')
     find.add_argument('--limit', type=int, default=3, metavar='1..10')
@@ -387,15 +554,26 @@ def main():
     view.add_argument('path')
     view.add_argument('line', type=int)
     view.add_argument('--lines', type=int, default=8, metavar='1..40')
+    audit = commands.add_parser('check-sources', help='只读核对知识条目的本地来源，列出待复核项')
+    audit.add_argument('--since', metavar='提交', help='同时检查自上次核验提交以来变化的来源')
+    audit.add_argument('--source', action='append', default=[], metavar='NAME=DIR',
+                       help='为本次核验显式绑定证据根，可重复指定')
     for command in (find, view):
         command.add_argument('--handoff', nargs='?', const='current', metavar='版本或目录',
                              help='限定到当前交接包，亦可显式指定版本或版本目录')
     args = parser.parse_args()
     try:
-        project = args.root.resolve(strict=True)
-        base = handoff_directory(project, args.handoff) if args.handoff else project / 'knowledge'
+        if args.command in ('check-project', 'init-project'):
+            if not (args.root and args.root.strip()):
+                parser.error('项目启动检查和初始化须用 --root 指定目标项目')
+            return project_setup(Path(args.root).resolve(strict=True), getattr(args, 'add', ()),
+                                 markdown_files, args.tool_agents, args.no_tool_agents)
+        project = Path(args.root or Path.cwd()).resolve(strict=True)
+        base = handoff_directory(project, args.handoff) if getattr(args, 'handoff', None) else project / 'knowledge'
         if base.is_symlink() or not base.is_dir():
             raise ValueError('项目中缺少实际的 knowledge/ 目录')
+        if args.command == 'check-sources':
+            return check_sources(project, markdown_files(base), args.since, args.source)
         if args.command == 'search':
             if not 1 <= args.limit <= 10:
                 raise ValueError('--limit 必须在 1 到 10 之间')

@@ -1,13 +1,20 @@
 ---
 name: hlgit
-description: Git规范，覆盖Conventional Commits格式（feat/fix/docs/refactor/test/chore/perf）、OMC提交协议（Constraint/Rejected/Confidence/Scope-risk/Not-tested）、分支命名规范（feature/fix/hotfix/release）。Use when 用户需要遵循 Git 规范（Conventional Commits/分支命名/OMC 协议）时调用。
+description: 提交项目代码时同步知识库，核对暂存和待推送范围。用于按项目规范组织 Git 提交、编写 Conventional Commits 和 OMC 提交信息、选择分支名称。
 ---
 
 # Git 规范
 
 项目已有的分支模型、提交规范和 hooks 优先；与本技能默认值冲突时，沿用项目约定并在交接中注明。
 
----
+## 代码与知识库一起提交
+
+用户要求提交项目代码时，默认将项目根 `knowledge/` 中可入库的变更和代码放进同一次提交。首次建库包含首页和全部正式条目，后续包含新增、修改、改名和删除，也包含正式交付引用的附件。项目另有明确的仓内知识库位置，就替换下面的路径。知识库没有变更时照常提交代码。
+
+1. 从目标仓库根运行 `git status --short --untracked-files=all -- knowledge/`，同时用 `git diff --cached --name-status` 核对已有暂存内容。即使工作树已删除整个目录，也要检查 Git 记录的删除。
+2. 按用户明确的排除范围和项目忽略规则筛选，剔除本地缓存、临时试跑产物和凭据。清单全部可提交、没有分块暂存且还有待暂存项时，执行 `git add -A -- knowledge/`。有排除项或部分暂存的文件时，保留原切片，其他获准文件逐项用 `git --literal-pathspecs add -A -- "$path"` 加入。改名核对新旧路径。预期入库的新文件未显示时，用 `git check-ignore -v -- "$path"` 定位规则并说明遗漏原因。
+3. 将本次代码加入暂存区后，用 `git diff --cached --name-status` 和 `git diff --cached` 核对内容。整个暂存区都属于本次提交时，用普通 `git commit` 保留已选分块。若混有其他任务的暂存内容，单独准备本次提交，保留原有暂存状态。仅当清单中的文件均获准整份提交时才可按路径提交，清单须包含获准的知识库路径。
+4. 提交后用 `git show --name-status --format=oneline HEAD` 核对实际 SHA、代码和知识库路径。用户同时要求推送时，再推送这个已核对的提交。
 
 ## 提交信息格式（Conventional Commits）
 
