@@ -14,7 +14,7 @@ description: 将版本、变更日志、通过的 CI 与 Git 标签绑定到同�
      --version-file "$VERSION_FILE" --ci "$CI_EVIDENCE" --require-workflow "$REQUIRED_WORKFLOW"
    ```
 
-   脚本读取候选提交中的文件，支持 package.json、pyproject.toml 的 project.version（Python 3.11+）及纯文本版本文件。使用其他格式或动态版本的项目，从指向候选提交的干净工作树运行项目已有版本命令，将其真实输出作为 `--source-version`；已有上一发布时带上 `--previous-tag "$PREVIOUS_TAG"` 检查本次日志确有改动；首次发布时直接核对首个条目。CHANGELOG 位于其他路径时使用 `--changelog`。
+   脚本读取候选提交中的文件，支持 package.json、pyproject.toml 的 project.version（Python 3.11+）及纯文本版本文件。使用其他格式或动态版本的项目，从指向候选提交的干净工作树运行项目已有版本命令，将其真实输出作为 `--source-version`；已有上一发布时带上 `--previous-tag "$PREVIOUS_TAG"` 比对目标版本的说明正文。若上一发布已预写全部说明，在本版条目补记本次核实的改动或工单依据；首次发布时直接核对首个条目。CHANGELOG 位于其他路径时使用 `--changelog`。
 
    默认识别 Markdown 版本标题（如 `## [1.2.3] - 日期` 或 `# Release v1.2.3`）。项目使用其他版本标题格式时，可传入完整行模板，例如 `--changelog-entry '发布 {tag}'`。对于版本及说明同处一行的格式，将实际说明标成 `{note}`，例如 `--changelog-entry '{tag} | {note}'`。纯标题模板读取其下的正文。空勾选、TODO、TBD 等独立占位会被标为缺失。
 

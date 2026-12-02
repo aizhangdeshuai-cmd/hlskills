@@ -37,7 +37,7 @@ python3 "/实际技能目录/hl-permission/permissions.py"
 python3 "/实际技能目录/hl-permission/permissions.py" --off
 ```
 
-第一条开启项目的四条匹配规则，第二条撤销。状态保存在项目的 `.claude/.hl-permission.json`，用于保留启用前已有的同名权限。旧版没有该记录，直接执行 `--off` 时沿用旧版行为，移除本项目的四条精确匹配规则。
+第一条开启项目的四条匹配规则，第二条撤销。状态保存在项目的 `.claude/.hl-permission.json`，记录本工具实际新增的权限。四条权限均已存在时登记空列表，撤销时保留这些既有规则。旧版没有该记录，直接执行 `--off` 时沿用旧版行为，移除本项目的四条精确匹配规则。
 
 ## 说明
 

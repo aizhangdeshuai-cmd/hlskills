@@ -4,6 +4,8 @@
 
 | 来源与固定版本 | 本库入口与采用范围 |
 |---|---|
+| 本机 WorkBuddy Experts（2026-12-02）。`fullstack-forge-team` 2.6.0、`senior-developer` 1.1.1、`product-management` 1.0.0 | [上线成效回访](../hlpm/SKILL.md#上线成效回访)衔接发布曝光与产品决策，[分页验收](../hltest/test-design.md)核对增量写入时的原记录，[赢输单调研](../hlresearch/SKILL.md)核对买方与销售证据。方法说明由本库编写。产品管理包随附 Apache-2.0 许可，其余两包的本机清单未列许可。 |
+| 本机 WorkBuddy Experts（2026-12-01）。`product-management` 1.0.0、`product-pm-expert` 1.19.25、`uiux-design-router-expert` 1.0.2、`senior-developer` 1.1.1 | [analyst](../agents/analyst.md) 核对访谈与行为、从业务事件复算指标。[planner](../agents/planner.md) 从联调窗口倒推外部依赖的就绪时点。[designer](../agents/designer.md) 区分图表零值与缺测。[test-engineer](../agents/test-engineer.md) 用实际调用方的契约验证服务方候选。 |
 | 本机技能 `karpathy-12-examples`（2026-12-01 核对，SKILL.md SHA-256 `c7d1696b558b2b4bbb4d8a48d5b4f6b7696ce21756f3ebdc87613509a527ffd3`） | [hlkb 的 12 条反例与做法](../hlkb/examples/agent-rule-examples.md) 按项目规则编号改写原有案例，第 6、10 条根据原文的触发信号和里程碑格式补写反例。 |
 | 用户提供的 codebase-doc-reverse.zip（2026-11-24 核对，SHA-256 `1884b9d7e313b807aefef85355f7ed3654c469c9def01e8e7eb209428a3bed92`） | [hllegacy](../hllegacy/SKILL.md) 将 P1–P6、S1/S1-L、D1 和阶段门禁映射到既有知识条目。提交统计、实测核验和归档使用本库实现。[九类交付物规范](../hllegacy/deliverables.md) |
 | [gstack v1.102.0.0](https://github.com/garrytan/gstack/releases/tag/v1.102.0.0) | [hlbrowse](../hlbrowse/SKILL.md) 提供独立浏览器驱动与迁移说明。[hltest](../hltest/SKILL.md)、[hldeploy](../hldeploy/SKILL.md) 用它收集 QA 和金丝雀证据。[hltoolbox](../hltoolbox/SKILL.md) 给出原索引中 16 项专项任务的本地做法。旧守护进程、真实浏览器 Cookie 导入和上游命令全集不在本库的兼容范围内。 |

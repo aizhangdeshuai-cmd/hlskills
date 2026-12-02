@@ -58,12 +58,12 @@ docs/*/.product-archived
 # 本地交付试跑、回归和评审记录
 /deliverables/
 /tests/
+/checks/test_*.py
 /hlbrowse/test_browse.py
 /hlpm/examples/appointment-reschedule/
 /hlkb/examples/blacklist-api.md
 /hlkb/examples/blacklist-state-machine.md
-/hlwrite-skill/evals/cases.json
-/hlwrite-skill/evals/role-quality.json
+/hlwrite-skill/evals/*.json
 /docs/review/20??-??-??-*.md
 /docs/review/evals/
 /docs/review/local-index.md

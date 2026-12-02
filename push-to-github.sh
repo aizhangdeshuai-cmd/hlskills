@@ -13,8 +13,7 @@ echo "=========================================="
 echo ""
 
 # 1. 自动检测仓库根(不再硬编码绝对路径)
-REPO_DIR="$(git rev-parse --show-toplevel 2>/dev/null)"
-if [ -z "$REPO_DIR" ]; then
+if ! REPO_DIR="$(git rev-parse --show-toplevel 2>/dev/null)"; then
   echo "❌ 错误:当前目录不在 git 仓库内"
   echo "   请在仓库根目录运行此脚本,或先 `git init`"
   exit 1
@@ -22,16 +21,15 @@ fi
 cd "$REPO_DIR"
 echo "仓库目录: $REPO_DIR"
 
-# 2. 读取(而非改写)已配的远程地址
-REMOTE_URL="$(git remote get-url origin 2>/dev/null || true)"
-if [ -z "$REMOTE_URL" ]; then
+# 2. 检查远程配置。URL 可能包含认证信息。
+if ! git remote get-url --push origin >/dev/null 2>&1; then
   echo ""
   echo "❌ 错误:未配置 origin 远程仓库"
   echo "   请先手动配置: git remote add origin <你的仓库地址>"
   echo "   例如:          git remote add origin git@github.com:<你的用户名>/hlskills.git"
   exit 1
 fi
-echo "远程地址: $REMOTE_URL (已配置,不会改写)"
+echo "远程仓库: origin"
 echo "分支:     $BRANCH"
 echo ""
 
@@ -47,24 +45,27 @@ echo "当前分支: $current_branch ✅"
 # 4. 推送前预览:显示未推送的 commit + 文件改动统计
 echo ""
 echo "[推送前预览]"
-behind=$(git rev-list --count origin/"$BRANCH"..HEAD 2>/dev/null || echo "?")
-ahead=$(git rev-list --count HEAD..origin/"$BRANCH" 2>/dev/null || echo "?")
-echo "本地领先远程: $behind 个 commit"
-echo "远程领先本地: $ahead 个 commit"
-if [ "$behind" = "0" ]; then
-  echo "⚠️  本地无新 commit 可推,退出"
-  exit 0
+tracking_ref="refs/remotes/origin/$BRANCH"
+if git show-ref --verify --quiet "$tracking_ref"; then
+  ahead=$(git rev-list --count "$tracking_ref..HEAD")
+  behind=$(git rev-list --count "HEAD..$tracking_ref")
+  echo "本地领先跟踪分支: $ahead 个 commit"
+  echo "跟踪分支领先本地: $behind 个 commit"
+  if [ "$ahead" = "0" ]; then
+    echo "按本地跟踪记录，无新提交可推"
+    exit 0
+  fi
+  git log --oneline "$tracking_ref..HEAD"
+  git diff --stat "$tracking_ref" HEAD
+else
+  echo "本地尚无 origin/$BRANCH 跟踪记录，展示该分支可达的提交和当前文件快照"
+  git log --oneline HEAD
+  git ls-tree -r --name-only HEAD
 fi
-echo ""
-echo "--- 待推送 commit ---"
-git log --oneline origin/"$BRANCH"..HEAD
-echo ""
-echo "--- 文件改动统计 ---"
-git diff --stat origin/"$BRANCH"..HEAD | tail -10
 echo ""
 
 # 5. 用户确认
-echo "将推送到: $REMOTE_URL ($BRANCH 分支)"
+echo "将推送到: origin ($BRANCH 分支)"
 read -r -p "确认推送? 输入 yes 继续,其他取消: " confirm
 if [ "$confirm" != "yes" ]; then
   echo "已取消"
@@ -74,15 +75,16 @@ fi
 # 6. 推送
 echo ""
 echo "[推送中]..."
-if git push origin "$BRANCH"; then
+if git push --quiet origin "refs/heads/$BRANCH:refs/heads/$BRANCH" >/dev/null 2>&1; then
   echo ""
   echo "=========================================="
   echo "  ✅ 推送成功"
   echo "=========================================="
 else
+  status=$?
   echo ""
   echo "=========================================="
-  echo "  ❌ 推送失败"
+  echo "  ❌ Git 推送失败（退出码 ${status}）"
   echo "=========================================="
   echo ""
   echo "可能原因:"
@@ -91,7 +93,7 @@ else
   echo "  3. 网络问题"
   echo ""
   echo "诊断命令:"
-  echo "  git remote -v                    # 检查远程仓库"
+  echo "  git remote                       # 检查远端名称"
   echo "  ssh -T git@github.com            # 测试 SSH 连接"
   echo "  git config --global credential.helper    # 检查凭据 helper"
   echo ""

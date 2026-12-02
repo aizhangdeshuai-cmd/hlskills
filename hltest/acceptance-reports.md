@@ -70,7 +70,7 @@ UI 场景用 `page` 记录页面，约定了视口时一并记录实测 `viewpor
 
 正式验收命令加 `--summary` 可直接阅读失败的 TC、用例、报告和来源位置。简报只摘录当前范围和候选上已有的失败说明。报告显式给出 `failure` 的 `expected`、`actual` 属性时分别展示两个值，普通 pytest 比较式按原文显示。报告只有状态时保留状态。有已验证的项目复跑命令时，可在该 testcase 的 property `rerun_command` 中记录，简报按文本展示。采集阶段使用脱敏样本。摘要会隐藏常见凭据或个人联系方式，并略去堆栈和长日志。
 
-JUnit 的 suite properties 记录实际被测提交 `revision`、计划范围 `scope`、执行计划 `plan_sha256`，正式产品验收另记 `spec_sha256`。Playwright 等只在 testcase 输出这些信息时，可用原生 annotations 提供相同字段。每条用例的最终范围与提交须齐全，嵌套 suite、testcase 中出现的声明均须与实测候选一致。每个业务 testcase 的名称包含单个完整 TC 编号，或在 testcase properties 中指定 `scenario`。失败或错误会阻断，任一参数分支跳过也会列出。正式 CI 须保留 runner 的最终退出状态和每次重试结果。按[不稳定测试接入示例](browser-qa.md#正式-ci-和重试)验证首败次过会被报告并阻断。每份登记的报告应包含至少一个计划内场景。机器记录与文件权限、签名或 CI 身份的信任关系由项目执行环境提供。
+JUnit 的 suite properties 记录实际被测提交 `revision`、计划范围 `scope`、执行计划 `plan_sha256`，正式产品验收另记 `spec_sha256`。Playwright 等只在 testcase 输出这些信息时，可用原生 annotations 提供相同字段。每条用例的最终范围与提交须齐全，嵌套 suite、testcase 中出现的声明均须与实测候选一致。每个业务 testcase 的名称包含单个完整 TC 编号，或在 testcase properties 中指定 `scenario`。若同一 testcase 重复声明场景、变体、视口或访问记录，取值须一致。取值冲突时报告指出原始文件、用例及冲突字段，相关场景的证据记为无效。失败或错误会阻断，任一参数分支跳过也会列出。正式 CI 须保留 runner 的最终退出状态和每次重试结果。按[不稳定测试接入示例](browser-qa.md#正式-ci-和重试)验证首败次过会被报告并阻断。每份登记的报告应包含至少一个计划内场景。机器记录与文件权限、签名或 CI 身份的信任关系由项目执行环境提供。
 
 例如，在现有 pytest 项目的干净候选检出中，通过 `conftest.py` 记录 suite properties。CI 在启动本次运行前核对测试所采用的规则与产品签出记录，将该记录中的摘要导出为下列环境变量。测试浏览器或独立服务时，从实际部署记录取得该服务所测版本。
 

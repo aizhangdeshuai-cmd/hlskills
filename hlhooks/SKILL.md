@@ -134,22 +134,17 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
 
 ## 验证 hooks 是否生效
 
-启用 hooks 后,**实测一次**确保配置生效:
+先用 `python3 -m json.tool` 读取本次设置文件，核对 PreToolUse 的 Bash 匹配器和选定的命令处理器。对受信任的处理器单独送入以下两个模拟事件，仅把事件作为标准输入，记录退出码与 stderr。
 
-```bash
-# 1. 语法检查
-cat ~/.claude/settings.json | python3 -m json.tool > /dev/null && echo "✅ JSON 格式正确"
+| 模拟 Bash 事件的 `tool_input.command` | 预期 |
+|---|---|
+| `printf '%s' 'hook-ok'` | 处理器退出 0，允许调用记录替身一次。 |
+| `printf '%s' 'hook-shutdown-probe'` | 模板匹配到输出文本内的保护关键词，向 stderr 说明原因，退出 2。调用记录替身应为零次。 |
 
-# 2. 列出当前 hooks
-cat ~/.claude/settings.json | python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps(d.get('hooks',{}), indent=2))"
-
-# 3. 实测阻断:尝试一次危险命令,确认 hook 真的拦截(Claude 应收到反馈且不执行)
-# 例:让 Claude 跑 'echo test' → 应该正常执行
-# 让 Claude 跑 'rm -rf /' → 应被拦截；跑 'rm -rf /tmp/test-dir' → 应正常执行,Claude 收到反馈
-```
+两份事件的 `tool_name` 都填 `Bash`。在临时宿主会话中，也可分别请求执行表中的两个打印操作，核对实际加载的配置是否放行第一个并拦截第二个。两次请求即使都被放行，也只会打印固定文本。
 
 ⚠️ **如果实测时 hook 未拦截**:说明 hooks 未生效。常见原因:
-- JSON 格式错误(用 step 1 检查)
+- JSON 格式错误（用 `python3 -m json.tool` 检查）
 - matcher 拼错(如 `Bash` 写成 `bash`)
 - command 路径错误(确认 `jq` 已安装)
 - 配置文件路径错误(用户级 vs 项目级)

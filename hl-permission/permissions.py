@@ -50,8 +50,9 @@ def update(root, off):
     else:
         settings.parent.mkdir(parents=True, exist_ok=True)
         added = [rule for rule in rules if rule not in allow]
-        if added:
+        if added or not state.exists():
             save(state, list(dict.fromkeys(owned + added)))
+        if added:
             data.setdefault("permissions", {})["allow"] = allow + added
             save(settings, data)
         print(f"已添加 {len(added)} 项授权：{settings}")

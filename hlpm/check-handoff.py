@@ -7,6 +7,8 @@ import re
 import sys
 
 from acceptance_plan import SPEC_FILES, load_plan, role_entry_paths, scenario_viewport, source_format, spec_digest, spec_supplements
+from enterprise_content import meaningful
+from enterprise_prd import check_template_prompts
 from handoff_trace import check_trace, tables
 
 
@@ -55,23 +57,58 @@ def verify_screenshots(root, images, plan):
             raise ValueError(f"{path.name} 为 {size[0]}×{size[1]}，约定视口为 {w}×{h}")
 
 
-PENDING_REVIEW = re.compile(r"待核|待审")
-
-
 def check_nfr(path):
     """Reject placeholder-only non-functional requirements."""
     text = path.read_text(encoding="utf-8")
-    if re.search(r"[{}]", text):
+    template = Path(__file__).with_name("templates") / "non-functional-requirements.md"
+    check_template_prompts(path, text.splitlines(), template.read_text(encoding="utf-8"))
+    if re.search(r"\{\s*(?:TODO|TBD|待填(?:写)?|待补(?:充)?|待定)\s*\}", text, re.I):
         raise ValueError(f"{path.name} 仍有模板占位内容，请填写或写明不适用原因")
     body = re.sub(r"^#{1,6}.*$", "", text, flags=re.M)
     body = re.sub(r"[|*_>\-—–\s:：。，,.;；!！?？()（）\[\]]+", "", body)
     body = re.sub(r"(?i)TBD|TODO|N/?A|待填写?|待定|待补(?:充)?|待确认|暂无|无", "", body)
-    if len(body) < 2:
+    if len(body) < 2 or not re.search(r"\w", body):
         raise ValueError(f"{path.name} 只有占位内容，请写适用的性能、安全与兼容性结论")
 
 
-def pending_review(path):
-    return bool(PENDING_REVIEW.search(path.read_text(encoding="utf-8")))
+def check_review(path, *, required, ui):
+    """Use the self-check and delivery overview tables; prose can describe earlier reviews."""
+    planned = {"PRD", "测试用例"} | ({"设计稿"} if ui else set())
+    reviewed = set()
+    pending = []
+    for header, cells, _, location in tables(path):
+        if "自检状态" in header:
+            state_column = "自检状态"
+        elif "状态" in header and header[0].startswith(("检查对象", "检查项", "交付物")):
+            state_column = "状态"
+        else:
+            continue
+        if len(header) != len(cells) or len(set(header)) != len(header):
+            raise ValueError(f"{location} 自检表列数不符或表头重复")
+        row = dict(zip(header, cells))
+        item = cells[0].strip("* ")
+        state = row[state_column].strip("* ")
+        review = row.get("评审记录", "").strip("* ")
+        if state in {"失败", "已审需修改"} or review in {"失败", "已审需修改"}:
+            raise ValueError(f"{location} {item} 自检或评审未通过：{state} {review}")
+        if state not in {"通过", "不适用"} or (state == "不适用" and item in planned):
+            pending.append(f"{location} {item} 自检状态为 {state or '空'}")
+        if "评审记录" in row and (item in planned or review):
+            reviewed.add(item)
+            if review not in {"用户免审", "已审通过", "不适用"} or (item in planned and review == "不适用"):
+                pending.append(f"{location} {item} 评审状态为 {review or '空'}")
+        if state == "不适用" or review in {"用户免审", "不适用"}:
+            explanation = [value for field, value in row.items()
+                           if any(word in field for word in ("原因", "依据", "证据", "说明", "参与者"))]
+            if not any(meaningful(value) for value in explanation):
+                pending.append(f"{location} {item} 缺少免审依据或不适用原因")
+    if planned - reviewed:
+        pending.append("缺少评审记录：" + "、".join(sorted(planned - reviewed)))
+    if pending:
+        message = "自检或评审尚未核实：" + "；".join(pending)
+        if required:
+            raise ValueError(message)
+        print("注意：" + message)
 
 
 def main():
@@ -84,10 +121,10 @@ def main():
     parser.add_argument("--files-only", action="store_true", help="仅盘点既有文件，不验证验收计划或交接")
     parser.add_argument("--spec-sha256", help="接收方从产品交接记录取得的定稿文档摘要")
     parser.add_argument("--require-reviewed", action="store_true",
-                        help="自检仍标记待核/待审时失败，用于要求先完成评审的交接")
+                        help="自检和适用评审记录齐全后才能交接")
     args = parser.parse_args()
-    if args.files_only and args.spec_sha256 is not None:
-        parser.error("--spec-sha256 需要正式交接检查")
+    if args.files_only and (args.spec_sha256 is not None or args.require_reviewed):
+        parser.error("--spec-sha256 和 --require-reviewed 需要正式交接检查")
     if args.ui == "no" and (args.screenshots == "yes" or args.page):
         parser.error("页面或截图要求本次涉及 UI")
     root = args.version_dir
@@ -152,10 +189,7 @@ def main():
         return
     spec = spec_digest(root, args.spec_sha256)
     outcome_count = check_trace(root, plan, require_prd_results=format_version >= 3)
-    if pending_review(root / "handoff-self-check.md"):
-        if args.require_reviewed:
-            raise ValueError("自检仍含待核/待审项；请完成评审或记录用户免审，再交接")
-        print("注意：自检仍含待核/待审项，评审状态未核对")
+    check_review(root / "handoff-self-check.md", required=args.require_reviewed, ui=bool(plan_pages))
     if plan_pages:
         from prototype_checks import check, observation_table
         from prototype_evidence import check_interactions

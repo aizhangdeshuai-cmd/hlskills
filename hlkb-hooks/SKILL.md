@@ -50,7 +50,7 @@ bash hlkb-hooks/install.sh --preset=java
 1. 缺少哨兵时创建带安装器标记的 `.hlskills`；保留原有哨兵
 2. 已有设置首次改写前备份为 `.claude/settings.local.json.hlkb-hooks.bak`，已有备份保留
 3. 保留原事件和处理器，追加带归属标记的 hooks(具体正则见 `presets.json` 当前选中的 preset,本节只列 default):
-   - **PreToolUse(Bash)** ── `git commit` 时检查 `git diff --cached --name-only`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi 改动但没对应 `knowledge/api|tests` 条目 → exit 2 阻断
+   - **PreToolUse(Bash)** ── `git commit` 时按完整路径读取 `git diff --cached --name-only -z`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi 改动但没对应 `knowledge/api|tests` 条目 → exit 2 阻断
    - **PostToolUse(Write|Edit|MultiEdit)** ── 改完文件立即 stdout 提示「🔔 接口/数据库/枚举/错误码/测试 请同步 knowledge/」
 
 ### 第 2 步:验证
