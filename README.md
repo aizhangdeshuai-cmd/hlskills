@@ -95,7 +95,7 @@ Skill hlkb "上次为什么调整退款重试？找出现行规则和证据位�
 |------|------|------|
 | 全流程编排（Agent 按文档顺序自觉加载 6 阶段） | `hlchain` | `Skill hlchain` (编排 hlpm→hldev→hlrelease→hldeploy + hlbug/hltest) |
 | 新功能/新项目开发（单人跑, 28 步自含发布部署） | `hl-flow` | `Skill hl-flow` (28 步) |
-| 多角色协作-产品段 | `hlpm` | `Skill hlpm` （各文档分别询问是否进行 5 角色评审） |
+| 产品需求与交接 | `hlpm` | `Skill hlpm`（PRD 成稿默认由开发、测试、UI 检查文档缺项，可指定角色或免审。原型和用例按各阶段选择评审） |
 | 多角色协作-开发段 | `hldev` | `Skill hldev` (15 步, 含 4 维防御) |
 | 旧项目分析/重构/Bug 修复 | `hllegacy` / `hlrefactor` / `hlbug` | — |
 | UI 设计与指定竞品还原 | [hldesign](./hldesign/SKILL.md) | `/hldesign` |
