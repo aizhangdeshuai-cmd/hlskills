@@ -55,7 +55,7 @@
 
 | 场景 | 技能 | 命令 |
 |------|------|------|
-| 产品需求与交接 | `hlpm` | `Skill hlpm`（按本期范围交付，分别询问是否评审 PRD、原型和测试用例） |
+| 产品需求与交接 | `hlpm` | `Skill hlpm`（PRD 成稿默认由开发、测试、UI 检查文档缺项，可指定角色或免审。原型和用例按各阶段选择评审） |
 | 接收交接包并开发 | `hldev` | `Skill hldev` (15 步, 含 4 维防御) |
 | 旧项目分析/重构/Bug 修复 | `hllegacy` / `hlrefactor` / `hlbug` | — |
 | UI 设计与指定竞品还原 | [hldesign](./hldesign/SKILL.md) | `/hldesign` |
