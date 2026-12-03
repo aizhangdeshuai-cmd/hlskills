@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>订单列表</title>
+<style>
+  body { max-width: 42rem; margin: 4rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #172523; }
+  button { font: inherit; padding: .3rem .8rem; cursor: pointer; }
+  button[aria-pressed="true"] { color: white; background: #07594e; }
+  section { margin-block: 1rem; padding: 1rem; border: 1px solid #9caeab; }
+</style>
+<main>
+  <h1>订单列表</h1>
+  <div role="group" aria-label="按状态筛选">
+    <button id="all" aria-pressed="true">全部订单</button>
+    <button id="pending" aria-pressed="false">待发货</button>
+  </div>
+  <section aria-label="订单结果" aria-live="polite">
+    <p id="order">HL-2418 · 已完成</p>
+    <p id="empty" hidden>当前筛选下没有订单，请切换到全部订单。</p>
+  </section>
+</main>
+<script>
+  const all = document.querySelector('#all');
+  const pending = document.querySelector('#pending');
+  function filterOrders(showPending) {
+    document.querySelector('#order').hidden = showPending;
+    document.querySelector('#empty').hidden = !showPending;
+    all.setAttribute('aria-pressed', String(!showPending));
+    pending.setAttribute('aria-pressed', String(showPending));
+  }
+  all.addEventListener('click', () => filterOrders(false));
+  pending.addEventListener('click', () => filterOrders(true));
+</script>
+</html>

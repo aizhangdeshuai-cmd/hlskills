@@ -1,13 +1,13 @@
 ---
 name: hldeploy
-description: 部署规范，覆盖CI/CD流水线（lint→typecheck→test→build→deploy）、部署策略（滚动/蓝绿/金丝雀）、Docker多阶段构建、健康检查（/health+/health/detail）、部署后金丝雀监控（控制台错误/性能回归/页面故障检测）、回滚策略（少于5分钟）。Use when 用户需要 CI/CD 部署或发布后金丝雀监控时调用。
+description: 部署规范，覆盖CI/CD流水线（lint→typecheck→test→build→deploy）、部署策略（滚动/蓝绿/金丝雀）、Docker多阶段构建、健康检查（/health+/health/detail）、部署后金丝雀监控（控制台错误/性能回归/页面故障检测）、应用回滚和数据库恢复。Use when 用户需要 CI/CD 部署或发布后金丝雀监控时调用。
 ---
 
 # 部署规范
 
 > ## ⚠️ 能力边界声明
 >
-> 本技能"硬性关卡/强同步/会签"是**文档纪律**,靠 Agent 自觉 + 用户手动打断,**非** Claude Code runtime 强制(漏一步不自动阻断;Agent 模型弱或 prompt 冲突时关卡可能失效,需手动打断重读)。详见 `README.md` 「⚠️ 能力边界声明」。
+> 本技能"硬性关卡/强同步/会签"是**文档纪律**,靠 Agent 自觉 + 用户手动打断,**非** Claude Code runtime 强制(漏一步不自动阻断;Agent 模型弱或 prompt 冲突时关卡可能失效,需手动打断重读)。详见 [能力边界声明](../README.md#能力边界声明请先读) 「⚠️ 能力边界声明」。
 
 ## 接收发布版本
 
@@ -70,18 +70,19 @@ lint → typecheck → test → build → deploy
 
 ## 部署后金丝雀监控
 
-部署前记录当前版本与正常健康响应。纯 API 或 CLI 使用真实接口请求或命令验收及对应运行指标；UI 服务另记录关键页面标志和同环境下的性能基线。部署后在授权的环境执行只读冒烟。UI 冒烟优先用当前开发工具自带的浏览器。缺少控制台、视口截图或导航耗时等证据时，先用项目已有工具，仍有缺项再用 [hlbrowse](../hlbrowse/SKILL.md) 补测。
+部署前记录当前版本与正常健康响应。纯 API 或 CLI 使用真实接口请求或命令验收及对应运行指标；UI 服务另记录关键页面标志和同环境下的性能基线。部署后在授权的环境执行只读冒烟。UI 冒烟优先用当前开发工具自带的浏览器。缺少控制台、视口截图或导航耗时等证据时，先用项目已有工具，仍有缺项再用 [内部浏览器工具](../browser_tools/README.md) 补测。
 
 在 CI 或需要命令行补测时，可参考下例。将 URL 指向实际服务，把选择器换成能证明核心功能就绪的元素。
 
 ```sh
-# HLBROWSE_DIR 为本库 hlbrowse 目录。先设置 HEALTH_URL 和 CANARY_URL。
+# BROWSER_TOOLS_DIR 为本库 browser_tools 目录。先设置 HEALTH_URL、HEALTH_DETAIL_URL 和 CANARY_URL。
 curl --fail --silent --show-error --max-time 10 "$HEALTH_URL"
-python3 "$HLBROWSE_DIR/browse.py" "$CANARY_URL" \
-  'visible main' 'console --errors' 'perf' 'responsive knowledge/qa/canary-layout' 'expect-clean'
+curl --fail --silent --show-error --max-time 10 "$HEALTH_DETAIL_URL"
+python3 "$BROWSER_TOOLS_DIR/browse.py" "$CANARY_URL" \
+  'visible main' 'console --errors' 'perf' 'responsive knowledge/qa/canary-layout' 'expect-clean' 'expect-network-clean'
 ```
 
-1. 在部署约定的启动窗口内核对 HTTP 状态和响应体的服务状态。遇到重定向、依赖降级或超时，按实际结果记录。
+1. 在部署约定的启动窗口内分别核对探活和依赖健康的 HTTP 状态；按项目定义逐项判读依赖 JSON 的就绪字段。任一必需依赖降级、重定向或超时，不能按健康通过记录。
 2. 在相同的关键页面核对控制台、三种视口截图和导航耗时。性能告警用项目阈值与部署前基线判断；缺少基线时只报告测量值。
 3. 在约定的观察窗口内复查错误率、延迟与核心路径。记录采样时间、版本和异常，达到发布计划的回滚条件时按该计划处理。一次截图或一次成功响应只证明该次采样。
 
@@ -90,8 +91,8 @@ python3 "$HLBROWSE_DIR/browse.py" "$CANARY_URL" \
 ## 回滚策略
 
 - 每次部署前记录当前版本号和回滚步骤
-- 确保 < 5 分钟可完成回滚
-- 数据库迁移必须可回滚（DOWN 脚本已测试）
+- 应用版本回滚以发起回滚到旧版本关键路径恢复为计时区间，目标少于 5 分钟，记录起止时间。需要恢复数据库时，按项目约定的数据恢复时限核对实际耗时。超时或未完成冒烟时如实报告，不标记回滚成功
+- 本版有数据库迁移时，按 [hldb 的回退条件与数据恢复演练](../hldb/SKILL.md#数据恢复演练)核对迁移与回退应用版本。可能丢失数据时，在部署前确认演练通过，并核对目标环境的迁移前备份、恢复点及后续写入安排。
 - 回滚后运行冒烟测试确认服务正常
 
 ### 回滚操作
@@ -100,6 +101,7 @@ Kubernetes 回滚到上一修订：
 
 ```bash
 kubectl rollout undo deployment/<service>
+kubectl rollout status deployment/<service> --timeout=300s
 ```
 
 Compose 沿用部署时的 Docker context、项目名、Compose 文件组合及环境。下例适用于目标服务的 `image` 由项目变量 `API_IMAGE` 提供的项目。按已有部署机制恢复该变量或配置文件中的镜像引用，并同步到持久的部署配置。将 `SERVICE` 设为服务名，将 `PREVIOUS_IMAGE` 设为上一成功发布记录中的完整镜像摘要引用。演练时先运行配置核对部分。
@@ -115,7 +117,7 @@ Compose 沿用部署时的 Docker context、项目名、Compose 文件组合及�
   [[ "$resolved" == "$PREVIOUS_IMAGE" ]] || { echo "服务配置仍指向 $resolved" >&2; exit 1; }
 
   # 在已授权环境执行回滚
-  docker compose up -d --no-deps --no-build --wait "$SERVICE"
+  docker compose up -d --no-deps --no-build --wait --wait-timeout 300 "$SERVICE"
   expected_id=$(docker image inspect --format '{{.Id}}' "$PREVIOUS_IMAGE")
   containers=$(docker compose ps --all --quiet "$SERVICE")
   [[ -n "$containers" ]] || { echo "没有找到服务容器" >&2; exit 1; }
@@ -140,6 +142,8 @@ Compose 沿用部署时的 Docker context、项目名、Compose 文件组合及�
 ## 交接段
 
 向用户交付目标环境、实际运行版本或不可变产物标识，与获准发布记录逐项核对。记录发布计划要求的健康检查、观察时间、关键路径结果及回滚点。必需检查未完成时报告执行中或异常。线上故障按原事件保留证据，已委派排查或修复时交给 [hlbug](../hlbug/SKILL.md)。
+
+若产品约定了[上线成效回访](../hlpm/SKILL.md#上线成效回访)，把本次运行版本、用户实际获得功能的时间和覆盖范围连同依据交给取数负责人。功能开关晚于部署或分批开放时，逐批记录开关生效时间。指标若从用户首次看到入口起算，取数时用实际曝光事件对齐观察窗。曝光数据缺失的批次单列待核。
 
 ---
 

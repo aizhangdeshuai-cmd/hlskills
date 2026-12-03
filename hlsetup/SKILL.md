@@ -32,6 +32,8 @@ python3 hlsetup/install.py claude --uninstall
 
 ## 候选包验收
 
+CI 从候选提交运行 `git archive`，在解包目录执行 `python3 -B -m unittest discover -s tests` 和 `python3 -B -m unittest discover -s checks`。归档携带安装、入口结构和关键业务回归，也包含使用本地 HTML 的浏览器冒烟测试。按[候选归档工作流](../.github/workflows/verify-skills.yml)准备 Python 依赖、Chromium 和 Codex CLI。开发机另存的历史交付案例用于扩展回归。
+
 维护者可将候选归档解到空目录，在独立的宿主账户中从解包目录执行上面的安装和 `--check`。检查输出的“技能来源”是否为该解包目录，再重开宿主，核对 `hlskills` 和 `hlpm` 的来源路径。任一入口缺失或指向其他副本时，记录宿主、候选路径和安装器诊断后复验。
 
 ## 启用项目知识库 hook

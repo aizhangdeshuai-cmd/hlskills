@@ -19,7 +19,7 @@ description: 一键把"代码改动→knowledge/ 同步"的 PreToolUse+PostToolU
 
 | 角色 | Agent / 机制 |
 |------|------|
-| 执行人 | 用户(显式 `bash hlkb-hooks/install.sh`) |
+| 执行人 | 用户(从技能真实目录运行 `install.sh`) |
 | 运行时 | Claude Code harness(触发 PreToolUse / PostToolUse) |
 | 同步责任人 | 项目内的 executor / analyst / architect / test-engineer 等角色 agent |
 
@@ -33,24 +33,29 @@ description: 一键把"代码改动→knowledge/ 同步"的 PreToolUse+PostToolU
 
 ---
 
+`configure.py` 当前使用 POSIX 文件锁；Windows 环境暂不支持安装或卸载，需手动配置并验证同等 hook。
+
 ## 流程(3 步)
+
+以下命令中的 `HLKB_HOOKS_DIR` 是本次加载的 `hlkb-hooks/SKILL.md` 所在的真实目录。先从技能路径确定该目录，再运行命令。
+安装前确认 `python3` 和 `jq` 可用；PreToolUse 使用 Python，PostToolUse 的文件路径提示使用 `jq` 读取事件。缺少 `jq` 时不要把安装结果当作已启用完整提示。
 
 ### 第 1 步:装
 
 ```bash
 cd <项目根>
 # 通用项目(默认 preset)
-bash hlkb-hooks/install.sh
+bash "$HLKB_HOOKS_DIR/install.sh"
 
 # Java/Spring Boot 项目(ehr 项目就属于这一类)
-bash hlkb-hooks/install.sh --preset=java
+bash "$HLKB_HOOKS_DIR/install.sh" --preset=java
 ```
 
 **做了什么**:
 1. 缺少哨兵时创建带安装器标记的 `.hlskills`；保留原有哨兵
 2. 已有设置首次改写前备份为 `.claude/settings.local.json.hlkb-hooks.bak`，已有备份保留
 3. 保留原事件和处理器，追加带归属标记的 hooks(具体正则见 `presets.json` 当前选中的 preset,本节只列 default):
-   - **PreToolUse(Bash)** ── `git commit` 时检查 `git diff --cached --name-only`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi 改动但没对应 `knowledge/api|tests` 条目 → exit 2 阻断
+   - **PreToolUse(Bash)** ── `git commit` 时按完整路径读取 `git diff --cached --name-only -z`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi 改动但没对应 `knowledge/api|tests` 条目 → exit 2 阻断
    - **PostToolUse(Write|Edit|MultiEdit)** ── 改完文件立即 stdout 提示「🔔 接口/数据库/枚举/错误码/测试 请同步 knowledge/」
 
 ### 第 2 步:验证
@@ -86,10 +91,10 @@ git commit --no-verify -m "hotfix"
 git commit -m "hotfix [skip-kb-sync]"
 
 # 卸载
-bash hlkb-hooks/install.sh --uninstall
+bash "$HLKB_HOOKS_DIR/install.sh" --uninstall
 
 # 模拟装(看会做什么,不真改)
-bash hlkb-hooks/install.sh --dry-run
+bash "$HLKB_HOOKS_DIR/install.sh" --dry-run
 ```
 
 ---
@@ -110,7 +115,7 @@ bash hlkb-hooks/install.sh --dry-run
 
 选择 `default`（通用）、`java`（Spring Boot）或 `ehr`（项目专用）。具体规则读取 [presets.json](presets.json) 中所选预设的 `patterns`：`root_dirs` 定义目录范围，分类的 `*_globs` 匹配代码路径，对应的 `sync_*_dir` 指定应同步的知识目录。
 
-项目特有匹配放入专用预设。可用 `bash hlkb-hooks/install.sh --preset=/path/to/my-preset.json` 安装自定义配置。修改预设后以同一选项重新运行安装器。
+项目特有匹配放入专用预设。可用 `bash "$HLKB_HOOKS_DIR/install.sh" --preset=/path/to/my-preset.json` 安装自定义配置。修改预设后以同一选项重新运行安装器。
 
 ## 路径验证工具:verify-paths.sh
 

@@ -15,6 +15,8 @@ python3 "$HLKB/kb.py" --root "$PROJECT" check-project
 
 Codex 默认读取 `$CODEX_HOME`（通常为 `~/.codex/`）中生效的全局规则，优先使用有正文的 `AGENTS.override.md`，其次是 `AGENTS.md`。其他开发工具须在 `check-project` 和 `init-project` 后指定相同的规则来源。已知全局文件时传 `--tool-agents "$TOOL_AGENTS"`，确认工具没有全局文件时传 `--no-tool-agents`。路径或读取权限有疑问时，先核实当前工具的规则来源。
 
+例如非 Codex 工具已确认没有全局规则时，运行 `python3 "$HLKB/kb.py" --root "$PROJECT" check-project --no-tool-agents`，初始化时同样追加 `--no-tool-agents`；有全局规则则两处改传 `--tool-agents "$TOOL_AGENTS"`。
+
 - **项目规则。** `agents.status` 表示项目文件是否存在且有正文。`agents.rules.status` 为 `inherited` 时，工具已提供完整的 12 条规则，直接继承。即使用户选择新建项目文件，也只写项目约定。全局规则不全时，由项目独立覆盖 12 条。`project` 表示项目已齐全，`incomplete` 时按 `agents.rules.missing` 列出的编号向用户说明要追加哪些规则。保留项目已有正文。[12 条规则原文](templates/agent-rules.md)
 - **应用规则。** 遇到具体取舍时，按规则编号从 `agents.rules.examples` 指向的文件读取对应小节。例如，测试在业务规则改变后仍然通过，就对照第 9 条重新选择测试数据和断言。[12 条反例与做法](examples/agent-rule-examples.md)
 - **长期知识库。** 有可检索的 `knowledge/` Markdown 条目就沿用。只有空目录、空白文件或 `knowledge/doc/` 版本快照时，询问是否补充知识首页。项目指定了其他知识库时，核实并沿用其入口。

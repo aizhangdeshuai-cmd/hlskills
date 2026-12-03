@@ -1,0 +1,14 @@
+viewport 1024 768
+expect-visible-text "#order" "HL-2418 · 已完成"
+expect-hidden "#empty"
+click "#pending"
+expect-hidden "#order"
+visible "#empty"
+text "#empty"
+screenshot --viewport empty.png
+expect-visible-text "#empty" "当前筛选下没有订单，请切换到全部订单。"
+click "#all"
+expect-visible-text "#order" "HL-2418 · 已完成"
+expect-hidden "#empty"
+screenshot --viewport orders.png
+expect-clean

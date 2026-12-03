@@ -11,7 +11,7 @@
 
 ## 固定原型和观察结果
 
-把原始要求中指定按原型还原的来源标记为 `prototype_ui: true`。先在原型上跑该 TC 的业务步骤。对需要复刻的代表状态，用同一个 TC 写[浏览器对照契约](../hlbrowse/reference-check.md)。选取会让错误实现暴露的断言，例如弹框的相对位置、取消后的焦点、错误文案和可再次提交的条件。固定数据、字体与渲染环境的画面可以加 `"screenshot":"exact"` 比较整张视口。
+把原始要求中指定按原型还原的来源标记为 `prototype_ui: true`。先在原型上跑该 TC 的业务步骤。对需要复刻的代表状态，用同一个 TC 写[浏览器对照契约](../browser_tools/reference-check.md)。选取会让错误实现暴露的断言，例如弹框的相对位置、取消后的焦点、错误文案和可再次提交的条件。固定数据、字体与渲染环境的画面可以加 `"screenshot":"exact"` 比较整张视口。
 
 复用浏览器记录证明业务结果时，沿同一条 AC 找到每个能独立出错的结果。例如预约详情和历史分别读取，重复提交要实际触发两次并核对写入次数。约定键盘办理时，从起始页按 Tab 到达入口，并按 Enter 或空格激活。选一个影响办理的动作，在临时副本只改错它的结果并复跑。例如保留“已批准”的文案，把焦点移到筛选器。对应原单详情的 `focused:true` 应报出该检查点。选用整屏像素时交付观察中的 `pixel_environment` 和业务数据；环境有差异的状态要在相同条件下重测。
 
@@ -19,13 +19,13 @@
 
 若已确认特定角色、部分页面或多个视口，在对应的 `prototype_ui` 来源补 `"prototype_views":[{"role":"employee","page":"employee.html","viewport":[375,812]}]`。每项都要有该角色、页面和视口的视觉 TC；手机和桌面分别列项。冻结原始要求时一并冻结这份清单。沿用仅有 `prototype_ui: true` 的单端计划时，原有场景与基线可直接复用。
 
-以下示例的路径均从本次版本目录起算。`HLBROWSE_DIR` 指向本库的 hlbrowse 目录。
+以下示例的路径均从本次版本目录起算。`BROWSER_TOOLS_DIR` 指向本库的 browser_tools 目录。
 
 ```sh
 cd "$VERSION_DIR"
-python3 "$HLBROWSE_DIR/reference_check.py" capture design/checks/TC-01.recipe.json \
+python3 "$BROWSER_TOOLS_DIR/reference_check.py" capture design/checks/TC-01.recipe.json \
   design/appointment.html design/checks/TC-01.approved --prototype
-python3 "$HLBROWSE_DIR/reference_check.py" coverage design/checks/TC-01.recipe.json \
+python3 "$BROWSER_TOOLS_DIR/reference_check.py" coverage design/checks/TC-01.recipe.json \
   design/checks/TC-01.approved/observation.json
 ```
 
@@ -51,7 +51,7 @@ python3 "$HLBROWSE_DIR/reference_check.py" coverage design/checks/TC-01.recipe.j
 按相同的业务数据与视口打开原型和候选。先还原页面结构、组件状态和样式，使用真实服务替换模拟数据。两边的 DOM 或框架可以不同，逻辑元素名可通过 `--selectors` 映射到候选的控件。将 `CANDIDATE_TARGET` 设为实际受测页面，`CANDIDATE` 取自该检出或部署，`APPROVED_SHA256` 取自交接场景。
 
 ```sh
-python3 "$HLBROWSE_DIR/reference_check.py" compare design/checks/TC-01.recipe.json \
+python3 "$BROWSER_TOOLS_DIR/reference_check.py" compare design/checks/TC-01.recipe.json \
   "$CANDIDATE_TARGET" "$QA_DIR/TC-01-prototype" \
   --baseline design/checks/TC-01.approved/observation.json \
   --baseline-sha256 "$APPROVED_SHA256" --revision "$CANDIDATE"

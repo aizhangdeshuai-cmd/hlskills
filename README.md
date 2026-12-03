@@ -1,6 +1,6 @@
 # hlskills
 
-> HL 项目开发技能合集 — 30 项子技能 + 19 个 Agent,覆盖产品→开发→测试→发布→部署全流程
+> HL 项目开发技能合集 — 29 项子技能 + 19 个 Agent,覆盖产品→开发→测试→发布→部署全流程
 
 ## 快速上手
 
@@ -13,6 +13,8 @@
 | 验收候选版本 | `Skill hltest "按已确认的用例验证候选提交的导出结果"` |
 | 排查已有功能缺陷 | `Skill hlbug "导出结果缺少筛选后的最后一条订单"` |
 | 查询项目知识和依据 | `Skill hlkb "订单导出有哪些已确认的限制？找出现行规则和证据位置"` |
+
+一个人改已有页面时，可跟着[订单列表空状态示例](hlpm/examples/order-list-empty/README.md)走一遍，从一页 Mini PRD 到浏览器在旧版和候选上复跑同一条用例。
 
 `hlpm`、`hldev`、`hltest`、`hlbug` 启动时检查项目 `AGENTS.md` 和长期知识库。开发工具的全局 `AGENTS.md` 已有完整的 12 条规则时，项目直接继承。全局规则不全时，经用户同意，只向项目文件追加它自身缺少的条目，使项目独立具备全部 12 条。同一任务交接时沿用用户的选择。每条规则的反例与做法可按编号查阅。[项目启动检查](hlkb/SKILL.md#项目启动检查) · [12 条反例与做法](hlkb/examples/agent-rule-examples.md)
 
@@ -46,7 +48,7 @@
 
 ## 核心特性
 
-- **30 项子技能**覆盖需求分析、PRD、设计、开发、测试、发布、部署、Git 规范、API 设计、数据库迁移、错误处理、编码标准、无障碍和架构决策记录等任务。
+- **29 项子技能**覆盖需求分析、PRD、设计、开发、测试、发布、部署、Git 规范、API 设计、数据库迁移、错误处理、编码标准、无障碍和架构决策记录等任务。
 - **19 个 Agent**:analyst / executor / code-reviewer / security-reviewer / verifier / designer / test-engineer 等专业角色
 - **多角色协作**:`hlpm` （产品段，含交付后复盘） + `hldev` (开发段 15 步),支持"产品+开发"分工 + 重量评审会签 + 三项强同步 + 拒收机制
 - **一体化保障**:按条件核对产品交付物，通过一致性矩阵追踪业务规则、状态机、权限、非功能要求与代码实现
@@ -65,7 +67,6 @@
 | 测试/发布/部署 | `hltest` / `hlrelease` / `hldeploy` | — |
 | Git/API/DB/错误/编码 | `hlgit` / `hlapi` / `hldb` / `hlerror` / `hlcode` | — |
 | 基础设施 | `hlsetup` / `hlhooks` / `hl-permission` / `hlmemory` / `hlkb` | — |
-| 浏览器验证 | [hlbrowse](./hlbrowse/SKILL.md) | 日常使用开发工具自带浏览器，本库提供原型与竞品对照及备用命令行工具 |
 | 市场与竞品调研 | [hlresearch](./hlresearch/SKILL.md) | `Skill hlresearch` |
 | 录屏分析与演示交付 | [hlmedia](./hlmedia/SKILL.md) | `Skill hlmedia` |
 | 规划、基准测试与文档等 16 项专项流程 | [hltoolbox](./hltoolbox/SKILL.md) | `Skill hltoolbox` |
@@ -93,7 +94,7 @@
 
 - **hlpm v32–v33**：增加踩坑记录、版本复盘和跨需求的全局约束去重。五项必交、三项按条件交付的校验规则见 [hlpm](./hlpm/handoff-package.md)。
 
-本库内含各项流程、19 份角色定义和浏览器工具。浏览器自动化需要 Playwright 和 Chromium，本地视频抽帧和剪辑需要 FFmpeg。上游及采用范围见[升级记录](./docs/upstreams.md)。
+本库内含各项流程、19 份角色定义和浏览器工具。内部浏览器工具需要 Playwright 和 Chromium，本地视频抽帧和剪辑需要 FFmpeg。上游及采用范围见[升级记录](./docs/upstreams.md)。
 
 ## 平台支持分级与安装
 

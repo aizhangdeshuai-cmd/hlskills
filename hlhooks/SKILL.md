@@ -45,7 +45,7 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
 ```
 
 **关键协议**:
-- matcher 仅匹配工具名(`Bash` / `Write` / `Edit` / `Read` 等),不接受组合
+- matcher 对工具名使用正则，可用 `Write|Edit|MultiEdit` 匹配多个工具
 - command 通过 stdin 接收 JSON,字段含 `tool_name` / `tool_input` / `tool_response`(PostToolUse 的工具输出字段名为 `tool_response`,不是 `tool_output`)
 - **阻断方式**:exit code `2` + stderr 输出 → Claude 收到反馈但不执行工具
 - **非阻断**:exit code `0` + stdout 输出 JSON(可选)
@@ -60,7 +60,7 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
 | 用途 | 事件与匹配器 | 判断与结果 |
 |---|---|---|
 | 危险命令拦截 | PreToolUse / Bash，第一个 Bash 处理器 | 检查 `tool_input.command`，命中模式后向 stderr 报告并返回 2 |
-| 敏感文件写入保护 | PreToolUse / Write | 检查 `tool_input.file_path`，命中模式后返回 2 |
+| 敏感文件写入保护 | PreToolUse / Write|Edit|MultiEdit | 检查 `tool_input.file_path`，命中模式后返回 2 |
 | 提交前提醒 | PreToolUse / Bash，第二个 Bash 处理器 | 匹配提交命令后提示测试、审查及提交信息，返回 0 |
 | 执行后错误提示 | PostToolUse / Bash | 检查 `tool_response` 中的错误关键词，输出提示 |
 
@@ -75,16 +75,16 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.command' | grep -qE 'rm -rf /( |$)|rm -rf /\\*|rm -rf ~( |$)|git push --force origin (main|master)|DROP TABLE|DROP DATABASE|shutdown|reboot|chmod 777 /( |$)|> /dev/sda|mkfs|dd if=/dev/zero' && { echo '🚨 危险命令已拦截' >&2; exit 2; } || exit 0"
+            "command": "jq -r '.tool_input.command' | grep -qE 'rm -rf( --no-preserve-root)? /( |$)|rm -rf /\\*|rm -rf ~( |$)|git( -C [^ ]+)? push (-f|--force|--force-with-lease) origin (main|master|HEAD:(main|master))|git( -C [^ ]+)? push origin (main|master|HEAD:(main|master)) (-f|--force|--force-with-lease)|git( -C [^ ]+)? push origin \\+(main|master)|DROP TABLE|DROP DATABASE|(^|[;&|])[[:space:]]*shutdown([[:space:];&|]|$)|(^|[;&|])[[:space:]]*reboot([[:space:];&|]|$)|chmod 777 /( |$)|> /dev/sda|mkfs|dd if=/dev/zero' && { echo '🚨 危险命令已拦截' >&2; exit 2; } || exit 0"
           }
         ]
       },
       {
-        "matcher": "Write",
+        "matcher": "Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.file_path' | grep -qE '\\.(env|secret|pem|key|p12|pfx|credentials)$|credentials\\.json$|secrets\\.yaml$' && { echo '🚨 禁止写入敏感文件' >&2; exit 2; } || exit 0"
+            "command": "jq -r '.tool_input.file_path' | grep -qE '(^|/)\\.env(\\.[^/]+)?$|\\.(secret|pem|key|p12|pfx|credentials)$|credentials\\.json$|secrets\\.yaml$' && { echo '🚨 禁止写入敏感文件' >&2; exit 2; } || exit 0"
           }
         ]
       },
@@ -134,22 +134,17 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
 
 ## 验证 hooks 是否生效
 
-启用 hooks 后,**实测一次**确保配置生效:
+先用 `python3 -m json.tool` 读取本次设置文件，核对 PreToolUse 的 Bash 匹配器和选定的命令处理器。对受信任的处理器单独送入以下两个模拟事件，仅把事件作为标准输入，记录退出码与 stderr。
 
-```bash
-# 1. 语法检查
-cat ~/.claude/settings.json | python3 -m json.tool > /dev/null && echo "✅ JSON 格式正确"
+| 模拟 Bash 事件的 `tool_input.command` | 预期 |
+|---|---|
+| `printf '%s' 'hook-ok'` | 处理器退出 0，允许调用记录替身一次。 |
+| `printf '%s' 'hook-shutdown-probe'` | 普通输出文本不应被误判为关机命令；退出 0，调用记录替身应为一次。 |
 
-# 2. 列出当前 hooks
-cat ~/.claude/settings.json | python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps(d.get('hooks',{}), indent=2))"
-
-# 3. 实测阻断:尝试一次危险命令,确认 hook 真的拦截(Claude 应收到反馈且不执行)
-# 例:让 Claude 跑 'echo test' → 应该正常执行
-# 让 Claude 跑 'rm -rf /' → 应被拦截；跑 'rm -rf /tmp/test-dir' → 应正常执行,Claude 收到反馈
-```
+两份事件的 `tool_name` 都填 `Bash`。在临时宿主会话中，也可分别请求执行表中的两个打印操作，核对实际加载的配置是否均放行。要验证阻断，用模拟事件送入处理器并检查 `git push --force origin HEAD:main` 的退出码为 2；不要实际执行推送。
 
 ⚠️ **如果实测时 hook 未拦截**:说明 hooks 未生效。常见原因:
-- JSON 格式错误(用 step 1 检查)
+- JSON 格式错误（用 `python3 -m json.tool` 检查）
 - matcher 拼错(如 `Bash` 写成 `bash`)
 - command 路径错误(确认 `jq` 已安装)
 - 配置文件路径错误(用户级 vs 项目级)

@@ -1,0 +1,9 @@
+--- a/orders.html
++++ b/orders.html
+@@ -19,5 +19,5 @@
+   <section aria-label="订单结果" aria-live="polite">
+     <p id="order">HL-2418 · 已完成</p>
+-    <p id="empty" hidden>当前筛选下没有订单，请切换到全部订单。</p>
++    <p id="empty" hidden>暂无数据。</p>
+   </section>
+ </main>

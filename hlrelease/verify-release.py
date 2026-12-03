@@ -49,7 +49,7 @@ def has_release_note(line):
     return note not in placeholders and any(character.isalnum() for character in note)
 
 
-def check_changelog(data, tag, entry):
+def release_notes(data, tag, entry):
     version = tag.removeprefix("v")
     if entry is not None:
         if "{version}" not in entry and "{tag}" not in entry:
@@ -68,6 +68,7 @@ def check_changelog(data, tag, entry):
         title = prefix + re.escape(version) + r"(?=\]|[ \t]|$)"
         other_version = prefix + r"(?:\d+\.\d+|unreleased\b)"
 
+    notes = []
     section_level = None
     fence = ""
     for raw_line in re.sub(r"<!--.*?(?:-->|$)", "", data, flags=re.DOTALL).splitlines():
@@ -87,18 +88,16 @@ def check_changelog(data, tag, entry):
                 section_level = len(heading[1]) if heading else 0
                 if "note" in match.groupdict():
                     if has_release_note(match["note"]):
-                        return
-                    break
+                        notes.append(match["note"].strip())
+                    continue
             continue
         if re.match(other_version, line) or (heading and len(heading[1]) <= section_level):
             break
         if heading or re.match(r"^\[[^]]+\]:", line):
             continue
         if has_release_note(line):
-            return
-    if section_level is not None:
-        raise ValueError(f"{tag} 的变更日志正文为空，请记录本次变更或无变更发布的具体原因")
-    raise ValueError(f"候选提交的变更日志缺少本次发布 {tag} 的条目；按项目格式设置 --changelog-entry")
+            notes.append(line)
+    return notes if section_level is not None else None
 
 
 def check_ci(runs, required, commit):
@@ -129,11 +128,18 @@ def verify(args):
     version = source_version(committed_file(args.commit, args.version_file), args.version_file, args.source_version)
     if version != args.tag.removeprefix("v"):
         raise ValueError(f"{args.version_file} 的发布版本与 {args.tag} 不匹配")
-    check_changelog(committed_file(args.commit, args.changelog), args.tag, args.changelog_entry)
+    notes = release_notes(committed_file(args.commit, args.changelog), args.tag, args.changelog_entry)
+    if notes is None:
+        raise ValueError(f"候选提交的变更日志缺少本次发布 {args.tag} 的条目；按项目格式设置 --changelog-entry")
+    if not notes:
+        raise ValueError(f"{args.tag} 的变更日志正文为空，请记录本次变更或无变更发布的具体原因")
     if args.previous_tag:
         prior = git("rev-parse", "--verify", "refs/tags/" + args.previous_tag + "^{commit}").strip()
-        if not git("diff", "--name-only", prior, args.commit, "--", str(args.changelog)).strip():
-            raise ValueError(f"{args.changelog} 与上次发布 {args.previous_tag} 相同")
+        filename = args.changelog.as_posix()
+        if git("ls-tree", "--name-only", prior, "--", f":(literal){filename}").strip():
+            old_notes = release_notes(git("show", f"{prior}:{filename}"), args.tag, args.changelog_entry)
+            if old_notes and set(notes).issubset(old_notes):
+                raise ValueError(f"{args.tag} 的正文未新增或修订，请在本版条目记录已复核的变更依据")
     if args.remote is None:
         changed = git("diff", "--name-only", args.commit, "--", str(args.version_file), str(args.changelog))
         if changed:

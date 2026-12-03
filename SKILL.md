@@ -6,9 +6,11 @@ description: hlskills 技能导航。用于了解本库有哪些技能、按任�
 
 已明确任务时，直接加载下表对应的技能。流程约定由执行者落实，验证脚本按运行结果判定，角色工具限制与项目 hook 按宿主配置生效。平台差异见[使用说明](README.md)。
 
+示例中的 `HLPM_DIR`、`HLTEST_DIR`、`HLRELEASE_DIR` 等 `HL*_DIR` 指本次加载的对应技能目录，运行命令前按实际安装路径赋值。
+
 ## 子技能索引
 
-下表列出 30 项子技能。点击名称读取使用说明。随库提供的斜杠命令见[命令目录](.claude/commands)。
+下表列出 29 项子技能。点击名称读取使用说明。随库提供的斜杠命令见[命令目录](.claude/commands)。
 
 | 技能 | 类型 | 适用任务 |
 |---|---|---|
@@ -20,15 +22,14 @@ description: hlskills 技能导航。用于了解本库有哪些技能、按任�
 | [hlreview](hlreview/SKILL.md) | 质量 | 综合审查 PRD、设计、代码、安全与生产准备度 |
 | [hlquality](hlquality/SKILL.md) | 质量 | 按规则专项核对代码质量与性能，给出位置及修复依据 |
 | [hlsecrets](hlsecrets/SKILL.md) | 质量 | 扫描代码与配置中的硬编码凭证，报告脱敏 |
-| [hlresearch](hlresearch/SKILL.md) | 调研 | 基于一手资料做市场与竞品比较 |
+| [hlresearch](hlresearch/SKILL.md) | 调研 | 基于一手资料比较市场与竞品，核对商机赢单、失单原因 |
 | [hlmedia](hlmedia/SKILL.md) | 取证 | 从本地录屏提取片段、画面及可复现的演示步骤 |
 | [hltoolbox](hltoolbox/SKILL.md) | 工具 | 选择方案评审、性能基线、文档等专项流程 |
 | [hldesign](hldesign/SKILL.md) | 设计 | 设计或还原指定界面、组件状态与交互 |
-| [hla11y](hla11y/SKILL.md) | 设计 | 核对设计、开发与测试中的 WCAG 2.2 AA 无障碍要求 |
+| [hla11y](hla11y/SKILL.md) | 设计 | 核对常用的 WCAG 2.2 AA 无障碍检查项；完整合规须逐条核查 |
 | [hlwrite-skill](hlwrite-skill/SKILL.md) | 规范 | 编写、评审和评测本库技能 |
 | [hladr](hladr/SKILL.md) | 规范 | 记录架构决策、备选方案和取代关系 |
-| [hltest](hltest/SKILL.md) | 质量 | 编制用例；按计划、候选和原始报告给出正式 QA 结论 |
-| [hlbrowse](hlbrowse/SKILL.md) | 质量 | 原型与竞品的可复跑对照，或开发工具浏览器缺少能力时补充取证 |
+| [hltest](hltest/SKILL.md) | 质量 | 有产品包时评审并执行本版用例；无产品包时编制用例；按计划、候选和原始报告给出正式 QA 结论 |
 | [hlrelease](hlrelease/SKILL.md) | 发布 | 核对版本、变更日志、CI 与发布标签 |
 | [hldeploy](hldeploy/SKILL.md) | 发布 | 部署已确认版本，执行健康检查、观察及回滚 |
 | [hlgit](hlgit/SKILL.md) | 规范 | 分支、提交与协作约定 |
@@ -46,6 +47,8 @@ description: hlskills 技能导航。用于了解本库有哪些技能、按任�
 ## 使用场景选择
 
 产品需求、PRD 或交接包选 `hlpm`，已有产品包且要实施时选 `hldev`。缺陷排查选 `hlbug`，候选验收选 `hltest`。用户一次委派多个阶段时，执行者在上游交付通过后将本版产物和证据直接交给对应技能，到约定终点交付。发布时由 `hlrelease` 核对候选和发布授权。部署时由 `hldeploy` 核对远端发布记录并确认目标环境授权。
+
+已上线的功能要判断是否扩大试点，按产品侧的[上线成效回访](hlpm/SKILL.md#上线成效回访)核对结果。
 
 ## 角色与 Agent 映射（全局）
 

@@ -34,12 +34,15 @@ def update(root, off):
     state = settings.with_name(".hl-permission.json")
     data = json.loads(settings.read_text()) if settings.exists() else {}
     allow = data.get("permissions", {}).get("allow", [])
-    rules = [f"Edit({root}/**)", f"Write({root}/**)", f"Bash(*:{root}*)", f"Read({root}/**)"]
+    absolute = f"//{root.as_posix().lstrip('/')}/**"
+    rules = [f"Edit({absolute})", f"Read({absolute})"]
+    legacy = [f"Edit({root}/**)", f"Write({root}/**)",
+              f"Bash(*:{root}*)", f"Read({root}/**)"]
     owned = json.loads(state.read_text()) if state.exists() else []
 
     if off:
         # Legacy installs had no ownership record. --off retains their exact-match removal.
-        remove = owned if state.exists() else rules
+        remove = owned if state.exists() else legacy + rules
         remaining = [rule for rule in allow if rule not in remove]
         if remaining != allow:
             data["permissions"]["allow"] = remaining
@@ -49,12 +52,17 @@ def update(root, off):
         print(f"已移除 {len(allow) - len(remaining)} 项授权：{settings}")
     else:
         settings.parent.mkdir(parents=True, exist_ok=True)
+        # Replace the old, ineffective rules while preserving unrelated permissions.
+        stale = [rule for rule in legacy if rule in allow and rule in owned]
+        allow = [rule for rule in allow if rule not in stale]
         added = [rule for rule in rules if rule not in allow]
-        if added:
+        if added or not state.exists():
             save(state, list(dict.fromkeys(owned + added)))
+        if added or stale:
             data.setdefault("permissions", {})["allow"] = allow + added
             save(settings, data)
-        print(f"已添加 {len(added)} 项授权：{settings}")
+        print(f"已添加 {len(added)} 项文件授权、移除 {len(stale)} 项旧规则：{settings}")
+        print(f"匹配范围：{absolute}；Bash 命令仍按宿主权限逐项确认")
 
 
 if __name__ == "__main__":

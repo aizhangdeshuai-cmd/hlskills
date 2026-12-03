@@ -5,7 +5,7 @@ description: 为 hldev 实现者提供凭证使用与提交前自检规则。独
 
 # 代码敏感信息扫描
 
-独立调用或配合 `hlreview` 时由 [security-reviewer](../agents/security-reviewer.md) 只读检查。依据《代码敏感信息扫描》导出规则 v1.0，适用于所有语言（`all`），类型为 `security`。报告反映本次静态检查所见；凭证是否有效、权限大小及是否已被使用，不能从字面量推定。
+独立调用或配合 `hlreview` 时由 [security-reviewer](../agents/security-reviewer.md) 只读检查。下表规则由本技能在仓库内维护，适用于多种语言；项目已有扫描规则时核对其差异。报告反映本次静态检查所见；凭证是否有效、权限大小及是否已被使用，不能从字面量推定。
 
 ## 开发时使用
 
@@ -20,7 +20,7 @@ description: 为 hldev 实现者提供凭证使用与提交前自检规则。独
 | HL-001 | 硬编码扫描 | security | high | 启用 |
 | HL-002 | 代码专项扫描 | security | high | 停用 |
 
-严重度权重沿用源配置：critical = 10，high = 5，medium = 2，low = 1。两条规则的结构化级别均为 high。默认只执行 HL-001；HL-002 不产生发现、不计分。只有用户明确要求启用 HL-002 时，才按其补充清单复核。
+本技能的报告权重为：critical = 10，high = 5，medium = 2，low = 1。两条规则的结构化级别均为 high。默认只执行 HL-001；HL-002 不产生发现、不计分。只有用户明确要求启用 HL-002 时，才按其补充清单复核。
 
 ## 审查流程
 

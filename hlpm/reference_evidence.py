@@ -235,7 +235,7 @@ def verify_media_file(path, kind, motion):
 
 
 def browser_checks():
-    library = str(Path(__file__).resolve().parents[1] / "hlbrowse")
+    library = str(Path(__file__).resolve().parents[1] / "browser_tools")
     if library not in sys.path:
         sys.path.insert(0, library)
     import reference_check

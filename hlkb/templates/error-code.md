@@ -1,6 +1,7 @@
 # 错误码字典模板
 
 > 复制本文件, 重命名为 `README.md` 放到 `knowledge/error-codes/`
+> 下列黑名单接口和数字错误码是旧项目示例，不是通用响应契约。新项目的错误响应信封以 [hlapi](../../hlapi/SKILL.md#错误响应格式) 或项目已有契约为准；不要把本例的 `{code, message, data}` 复制为默认格式。
 
 ## 格式说明
 
@@ -31,7 +32,9 @@
 | `50002` | 500 | 解析失败 | Excel 解析失败 | POST /blacklist/import | v2 |
 | `50301` | 503 | 服务不可用 | 数据库连接失败 | 全部 | v1 |
 
-## 错误码使用规范
+## 旧项目错误码使用示例
+
+以下前后端处理只适用于上表所示旧项目。新项目须先按 [hlapi 的错误响应格式](../../hlapi/SKILL.md#错误响应格式)或现有项目契约定义信封、HTTP 状态和客户端行为，再填写自己的错误码表。
 
 ### 前端处理
 
@@ -40,11 +43,11 @@
 - `5xx` → 系统错误, `el-message.error("系统繁忙, 请稍后重试")`, **可重定向**到 `/report/list`
 - `403` → 跳登录页
 
-### 后端规范
+### 旧项目后端实现
 
 - 业务异常用 `BizException(code, message)` 抛出
 - 全局 `@ControllerAdvice` 统一处理, 包装为 `{code, message, data: null}` 响应
-- 不要直接返回 `ResponseEntity.status(400)` 等
+- 该旧项目不直接返回 `ResponseEntity.status(400)` 等；其他项目按其 HTTP 契约处理
 
 ### 跨语言约定
 

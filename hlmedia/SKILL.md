@@ -17,8 +17,8 @@ description: 在本地检查演示或缺陷录屏，按时间提取画面、剪�
 mkdir -p "$OUT"
 ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height:format=duration -of json "$INPUT"
 ffmpeg -nostdin -n -v error -ss 12.5 -i "$INPUT" -map 0:v:0 -frames:v 1 "$OUT/result.png"
-ffmpeg -nostdin -n -v error -ss 10 -i "$INPUT" -t 5 -map 0:v:0 -an -c:v libx264 -pix_fmt yuv420p "$OUT/demo.mp4"
+ffmpeg -nostdin -n -v error -ss 10 -i "$INPUT" -t 5 -map 0:v:0 -an -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0' -c:v libx264 -pix_fmt yuv420p "$OUT/demo.mp4"
 ffprobe -v error -show_entries format=duration -of json "$OUT/demo.mp4"
 ```
 
-示例短片只含画面。需要声音的交付先确认音轨属于交付范围。若只能分析抽帧或未听取音频，在报告中注明。
+短片在右侧或底部按需补一个像素，保留原始录屏的完整画面。示例短片只含画面。需要声音的交付先确认音轨属于交付范围。若只能分析抽帧或未听取音频，在报告中注明。

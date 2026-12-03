@@ -1,0 +1,37 @@
+expect-object "#booking-id" QY-0418
+expect-visible-text "#booked-time" 13:30
+click "#reschedule"
+expect-disabled "#save"
+click "#slot-1500"
+expect-enabled "#save"
+press Escape
+expect-hidden "#time-dialog"
+expect-visible-text "#booked-time" 13:30
+expect-visible-text "#change-count" "0 次"
+click "#reschedule"
+click "#slot-1500"
+click "#cancel"
+expect-hidden "#time-dialog"
+expect-visible-text "#booked-time" 13:30
+expect-visible-text "#change-count" "0 次"
+click "#reschedule"
+click "#slot-1400"
+click "#save"
+expect-visible-text "#conflict" "14:00 刚刚满额，请选择其他时段。"
+expect-visible-text "#change-count" "0 次"
+click "#slot-1500"
+expect-hidden "#conflict"
+dblclick "#save"
+expect-hidden "#time-dialog"
+expect-visible-text "#feedback" "改期成功，新的到店时间为 15:00。"
+expect-visible-text "#change-count" "1 次"
+expect-visible-text "#history-line" "13:30 → 15:00"
+reload
+expect-object "#booking-id" QY-0418
+expect-visible-text "#booked-time" 15:00
+expect-visible-text "#history-line" "13:30 → 15:00"
+expect-visible-text "#change-count" "1 次"
+press Tab
+press Enter
+wait "#time-dialog"
+expect-disabled "#save"

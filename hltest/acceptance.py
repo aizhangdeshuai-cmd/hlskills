@@ -53,12 +53,13 @@ def load_object(path):
     return data
 
 
-def properties(element, identity):
+def properties(element, unique_fields):
     found = {}
     for p in element.findall("./properties/property"):
         key, value = p.get("name"), p.get("value", p.text)
-        if key in identity and key in found and found[key] != value:
-            raise ValueError(f"JUnit 的 {key} 声明冲突")
+        if key in unique_fields and key in found and found[key] != value:
+            detail = f"：{found[key]!r} 与 {value!r}" if key in {"scenario", "variant"} else ""
+            raise ValueError(f"JUnit 的 {key} 声明冲突{detail}")
         found[key] = value
     return found
 
@@ -109,7 +110,7 @@ def junit_rows(path, identity, with_diagnostics=False, *, cases=None):
     problems = []
 
     def visit(suite, metadata, parent_errors):
-        metadata = {**metadata, **properties(suite, identity)}
+        metadata = {**metadata, **properties(suite, identity.keys() | {"viewport"})}
         suite_errors = parent_errors | identity_errors(metadata, identity)
         testcases = suite.findall("testcase")
         contained = suite.findall(".//testcase")
@@ -123,7 +124,18 @@ def junit_rows(path, identity, with_diagnostics=False, *, cases=None):
                 problems.append(f"{suite.get('name', '<suite>')}: 含未能定位到用例的 {field}")
         invalid_identity = set()
         for case in testcases:
-            case_metadata = properties(case, identity)
+            try:
+                case_metadata = properties(case, identity.keys() | {"scenario", "variant", "viewport", "page_visits", "role_visits"})
+            except ValueError as exc:
+                name = case.get("name", "")
+                problems.append(f"{name!r}：{exc}")
+                ids = set(TC.findall(name))
+                for prop in case.findall("./properties/property[@name='scenario']"):
+                    value = prop.get("value", prop.text) or ""
+                    if TC.fullmatch(value):
+                        ids.add(value)
+                rows.extend((key, "invalid_evidence", {"case": name}) for key in sorted(ids))
+                continue
             errors = suite_errors | identity_errors({**metadata, **case_metadata}, identity, complete=True)
             invalid_identity.update(errors)
             identity_ok = not errors

@@ -22,14 +22,14 @@ description: 旧项目AI重构流程（21 个主步骤，另含 0 与 3.5 两项
 
 | 角色 | Agent | 文件 |
 |------|-------|------|
-| 架构分析 | `architect` | `agents/architect.md` |
-| 需求分析 | `analyst` | `agents/analyst.md` |
-| 计划制定 | `planner` | `agents/planner.md` |
-| 代码实现 | `executor` | `agents/executor.md` |
-| 代码审查 | `code-reviewer` | `agents/code-reviewer.md` |
-| 安全审查 | `security-reviewer` | `agents/security-reviewer.md` |
-| 测试 | `test-engineer` / `qa-tester` | `agents/test-engineer.md` / `agents/qa-tester.md` |
-| 验证 | `verifier` | `agents/verifier.md` |
+| 架构分析 | `architect` | [`../agents/architect.md`](../agents/architect.md) |
+| 需求分析 | `analyst` | [`../agents/analyst.md`](../agents/analyst.md) |
+| 计划制定 | `planner` | [`../agents/planner.md`](../agents/planner.md) |
+| 代码实现 | `executor` | [`../agents/executor.md`](../agents/executor.md) |
+| 代码审查 | `code-reviewer` | [`../agents/code-reviewer.md`](../agents/code-reviewer.md) |
+| 安全审查 | `security-reviewer` | [`../agents/security-reviewer.md`](../agents/security-reviewer.md) |
+| 测试 | `test-engineer` / `qa-tester` | [`../agents/test-engineer.md`](../agents/test-engineer.md) / [`../agents/qa-tester.md`](../agents/qa-tester.md) |
+| 验证 | `verifier` | [`../agents/verifier.md`](../agents/verifier.md) |
 
 ---
 
@@ -37,7 +37,7 @@ description: 旧项目AI重构流程（21 个主步骤，另含 0 与 3.5 两项
 
 ### 第一阶段：理解旧项目（3 步）
 0. **加载已有分析文档** — 如项目之前已被 AI 分析过（`/hllegacy`），先加载已有分析文档：技术栈清单 / 模块架构说明 / 逻辑架构图 / API清单 / 前端设计规范 / 质量基线 / 技术债清单，避免重复扫描
-   - **项目约束文件初始化**:检测项目根 AI 约束文件(Claude Code→`CLAUDE.md` / Codex→`AGENTS.md` / Cursor→`.cursor/rules/*.mdc`;多宿主时沿用本任务选定的规则路径，无法判断时先确认宿主)。不存在 → 按 `hlkb/templates/claude-md.template.md` 创建;已存在 → 校验是否含 `## 🚨 完成前自检` 段,缺则追加该段(不重写其他)。详见 `hlkb` §项目约束文件。
+   - **项目启动检查**：按 [hlkb 项目启动检查](../hlkb/SKILL.md#项目启动检查)核对适用的约束文件、12 条规则和知识库。合并询问尚未决定的缺项；仅在用户同意后写入对应文件，沿用该检查的去重与模板规则。
 1. **代码全景分析** — `architect` 在已有文档基础上增量分析，输出补充发现：
    - 模块清单：每个模块的职责、文件列表、代码规模
    - 依赖关系：模块间调用关系、外部依赖（库/服务/DB）
@@ -105,7 +105,7 @@ description: 旧项目AI重构流程（21 个主步骤，另含 0 与 3.5 两项
 17. **文档更新** — 更新技术设计文档、接口文档、数据库设计、ADR
 18. **变更日志** — 输出重构前后模块对比：改了什么、为什么改、影响范围
 19. **迁移指南** — 如有破坏性变更（API/DB/配置），提供开发者迁移步骤
-20. **生产审计** — `verifier` 依 [hlreview](../hlreview/SKILL.md) 审计候选提交。适用检查通过、无未处理阻碍且准备度达到 70 后，进入发布确认
+20. **生产审计** — `verifier` 依 [hlreview](../hlreview/SKILL.md) 审计候选提交。适用检查通过、无未处理阻碍，且结论为“证据充分”或用户已接受“可在接受剩余风险后发布”的具体剩余风险时，进入发布确认；“受阻”或“待补证”不得放行。
 21. **发布部署** — 按发布流程和部署规范执行上线
 
 ---

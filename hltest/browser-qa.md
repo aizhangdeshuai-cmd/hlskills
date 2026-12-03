@@ -4,7 +4,7 @@
 
 ## 响应式和无障碍
 
-按产品约定的尺寸执行用例。需要手机、平板、桌面三种截图而现有工具无法采齐时，可用本库的 `responsive` 采集 375×812、768×1024、1280×720 三个视口。检查遮挡、溢出、截断、Tab 次序、关闭弹窗后的焦点、错误提示播报，以及产品适用的触控目标尺寸和间距例外。缺陷附上对应视口、操作和实测反馈。[备用浏览器命令](../hlbrowse/SKILL.md#操作与断言) · [WCAG 2.5.8 与项目设计标准](../hla11y/SKILL.md#设计阶段)
+按产品约定的尺寸执行用例。需要手机、平板、桌面三种截图而现有工具无法采齐时，可用本库的 `responsive` 采集 375×812、768×1024、1280×720 三个视口。检查遮挡、溢出、截断、Tab 次序、关闭弹窗后的焦点、错误提示播报，以及产品适用的触控目标尺寸和间距例外。缺陷附上对应视口、操作和实测反馈。[备用浏览器命令](../browser_tools/README.md#操作与断言) · [WCAG 2.5.8 与项目设计标准](../hla11y/SKILL.md#设计阶段)
 
 ## 正式 CI 和重试
 
@@ -50,11 +50,24 @@ test('TC-01 空表导出', { annotation: [
 在候选的干净检出跑项目正式全量命令，把生成的 `outputs/e2e.xml` 纳入本次执行清单。以下 CI 示例以项目根为工作目录，`BASE` 为可解析的目标分支提交，`QA_DIR` 为本次运行目录。先核对[历史回归范围](regression.md)，再运行项目套件和验收。失败时也归档原始 JUnit、退出码、追踪和验收输出。补测时同一候选下保留原失败，正式放行需要修复后的一次完整运行。
 
 ```sh
+mkdir -p "$QA_DIR"
 python3 "$HLTEST_DIR/regression.py" --root . --base "$BASE" --candidate "$CANDIDATE" \
   --plan "$VERSION_DIR/acceptance-plan.json" > "$QA_DIR/regression-selection.json" || exit $?
+rm -f outputs/e2e.xml
 runner_status=0
 npx playwright test || runner_status=$?
 printf '%s\n' "$runner_status" > "$QA_DIR/playwright.exit"
+python3 - "$VERSION_DIR/acceptance-plan.json" "$QA_DIR/run.json" outputs/e2e.xml <<'PY' || exit $?
+import json
+import os
+import sys
+from pathlib import Path
+
+plan_path, manifest_path, report_path = map(Path, sys.argv[1:])
+scope = json.loads(plan_path.read_text(encoding="utf-8"))["scope"]
+reports = [os.path.relpath(report_path, manifest_path.parent)] if report_path.is_file() else []
+manifest_path.write_text(json.dumps({"scope": scope, "reports": reports}, ensure_ascii=False), encoding="utf-8")
+PY
 qa_status=0
 python3 "$HLTEST_DIR/qa-score.py" "$QA_DIR/run.json" --plan "$VERSION_DIR/acceptance-plan.json" \
   --plan-sha256 "$HANDOFF_PLAN_SHA256" --spec-sha256 "$HANDOFF_SPEC_SHA256" \

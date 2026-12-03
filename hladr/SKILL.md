@@ -5,7 +5,7 @@ description: 架构决策记录（ADR）规范，定义何时记录、必填字�
 
 # 架构决策记录（ADR）
 
-> **🚨 与 hlkb 合并**: hladr 产出的 ADR 文件直接写入项目的 `knowledge/adr/` 目录(不独立存放在 `docs/adr/`)。
+> 项目已有 ADR 目录时沿用；新建知识库默认写入 `knowledge/adr/`。本次跳过建库时写入已约定的项目位置。
 > 模板、编号与维护规则详见 [ADR 模板](../hlkb/templates/adr.md) 和项目级 `knowledge/adr/README.md`。
 
 ---
@@ -25,7 +25,7 @@ description: 架构决策记录（ADR）规范，定义何时记录、必填字�
 
 ## ADR 格式
 
-文件存放在 `knowledge/adr/`，命名为 `NNNN-<slug>.md`，NNNN 为四位连续编号，永不重置。**格式以 [ADR 模板](../hlkb/templates/adr.md) 为唯一来源**，复制模板后至少保留以下内容：
+文件存放在项目已有或本次约定的 ADR 目录；新建知识库默认使用 `knowledge/adr/`。默认命名为 `NNNN-<slug>.md`，NNNN 为该目录内四位连续编号，永不重置；已有项目命名约定优先。未有项目模板时，以 [ADR 模板](../hlkb/templates/adr.md) 为格式来源，复制后至少保留以下内容：
 
 - 标题：`# {NNNN}. {决策标题}`；
 - 状态块：状态（Proposed / Accepted / Deprecated / Superseded by [NNNN]）、日期、决策者；

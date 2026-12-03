@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import tempfile
 from pathlib import Path
@@ -35,36 +36,12 @@ def commands(p):
             raise ValueError(f"Unsupported path pattern in {key}: {pattern!r}")
         if key.endswith("_globs") and not re.fullmatch(r"[A-Za-z0-9_./*?^-]+(?:\|[A-Za-z0-9_./*?^-]+)*", pattern):
             raise ValueError(f"Invalid shell glob in {key}: {pattern!r}")
-    read_input = "jq -r '.tool_input.command'"
-    command_input = 'printf "%s\\n" "$CMD"'
-    pre_cmd = (f"CMD=$({read_input}); "
-        f"{command_input} | grep -qE '^[[:space:]]*git commit' || exit 0; "
-        f"{command_input} | grep -qE 'no-verify|\\[skip-kb-sync\\]' && exit 0; "
-        "([ -f .hlskills ] || [ -d knowledge ]) || exit 0; "
-        "CHANGED=$(git diff --cached --name-only); "
-        f"echo \"$CHANGED\" | grep -qE '^({p['root_dirs']})/' || exit 0; "
-        "MISS=''; "
-        "for f in $CHANGED; do "
-        "  case \"$f\" in "
-        f"    {p['api_globs']}) "
-        f"echo \"$CHANGED\" | grep -qE '^({p['sync_api_dir']})/' || MISS=\"$MISS api:$f\";; "
-        f"    {p['db_globs']}) "
-        f"echo \"$CHANGED\" | grep -qE '^({p['sync_db_dir']})/' || MISS=\"$MISS db:$f\";; "
-        f"    {p['enum_globs']}) "
-        f"echo \"$CHANGED\" | grep -qE '^({p['sync_enum_dir']})/' || MISS=\"$MISS enum:$f\";; "
-        f"    {p['error_globs']}) "
-        f"echo \"$CHANGED\" | grep -qE '^({p['sync_error_dir']})/' || MISS=\"$MISS err:$f\";; "
-        f"    {p['test_globs']}) "
-        f"echo \"$CHANGED\" | grep -qE '^({p['sync_test_dir']})/' || MISS=\"$MISS test:$f\";; "
-        "  esac; "
-        "done; "
-        "[ -z \"$MISS\" ] && exit 0; "
-        "echo '🚨 知识库未同步:' >&2; "
-        "echo \"$MISS\" >&2; "
-        "echo '' >&2; "
-        "echo '请同步 knowledge/ 或 git commit --no-verify / commit message 加 [skip-kb-sync]' >&2; "
-        "exit 2"
-    )
+    rules = [(label, p[f"{kind}_globs"], p[f"sync_{kind}_dir"])
+             for kind, label in (("api", "api"), ("db", "db"), ("enum", "enum"),
+                                 ("error", "err"), ("test", "test"))]
+    # Installed hooks stay self-contained if the source checkout moves.
+    handler = Path(__file__).with_name("check_staged.py").read_text(encoding="utf-8")
+    pre_cmd = shlex.join(["python3", "-c", handler, p["root_dirs"], json.dumps(rules)])
 
     def to_case_patterns(globs):
         parts = globs.split('|')
@@ -81,7 +58,7 @@ def commands(p):
 
     # 渲染 PostToolUse command
     post_cmd = (
-        "F=$(jq -r '.tool_input.file_path'); "
+        "F=$(jq -r '.tool_input.file_path') || { echo 'hlkb-hooks: jq 不可用，无法检查文件路径' >&2; exit 2; }; "
         "([ -f .hlskills ] || [ -d knowledge ]) || exit 0; "
         "case \"$F\" in "
         f"    {to_case_patterns(p['api_globs'])}) echo '🔔 接口文件变更,若涉及契约请同步 knowledge/api/';;"

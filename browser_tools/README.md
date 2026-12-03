@@ -1,9 +1,5 @@
----
-name: hlbrowse
-description: 用于已确认原型或竞品的可复跑对照，以及开发工具的浏览器无法完成的页面断言、视口截图和冒烟取证。Use when 需要浏览器对照契约或备用命令行驱动时使用。
----
 
-# 浏览器交互 QA
+# 内部浏览器工具
 
 对用户指定的本地 HTML、测试站点或已部署页面运行一条真实操作路径。默认只报告；当任务也包含修复时，用相同的输入和步骤复验修复结果。涉及线上修改操作时使用获准的测试账户与数据。
 
@@ -19,13 +15,13 @@ description: 用于已确认原型或竞品的可复跑对照，以及开发工�
 
 ## 命令行工具准备
 
-选用本库脚本时，从本次加载的 hlbrowse 目录定位 `browse.py`。交互执行使用 Python 3.10+、Playwright 和 Chromium 系浏览器。精确画面比对使用 Pillow。以下是首次准备该环境的命令，已有可用环境可直接运行相应检查。
+选用本库脚本时，从本仓库的 browser_tools 目录定位 `browse.py`。交互执行使用 Python 3.10+、Playwright 和 Chromium 系浏览器。精确画面比对使用 Pillow。以下是首次准备该环境的命令，已有可用环境可直接运行相应检查。
 
 ```sh
-HLBROWSE_DIR="/所选仓库/hlbrowse"
-python3 -m pip install -r "$HLBROWSE_DIR/requirements.txt"
+BROWSER_TOOLS_DIR="/所选仓库/browser_tools"
+python3 -m pip install -r "$BROWSER_TOOLS_DIR/requirements.txt"
 python3 -m playwright install chromium
-python3 "$HLBROWSE_DIR/browse.py" about:blank 'expect-clean'
+python3 "$BROWSER_TOOLS_DIR/browse.py" about:blank 'expect-clean'
 ```
 
 已安装 Google Chrome 或 Edge 的环境可以省略下载 Chromium，在每次运行时加 `--channel chrome` 或 `--channel msedge`。脚本每次打开临时测试上下文，可用 `--headed` 查看操作。缺少可用浏览器时注明哪些操作未验证。
@@ -35,22 +31,23 @@ python3 "$HLBROWSE_DIR/browse.py" about:blank 'expect-clean'
 把目标和步骤放进同一条命令，导航、填表、点击和截图共享页面状态。下例的选择器与预期文本需替换成目标页面的实际值：
 
 ```sh
-python3 "$HLBROWSE_DIR/browse.py" "knowledge/doc/v1/design/order.html" \
+python3 "$BROWSER_TOOLS_DIR/browse.py" "knowledge/doc/v1/design/order.html" \
   'snapshot' 'fill #search 待处理' 'click #apply' 'expect-visible-text #status 已筛选' \
   'snapshot -D' 'snapshot -a -o knowledge/qa/filter-evidence.png' 'expect-clean'
 ```
 
-设计稿交接时，按产品段清单为每个适用页面生成指定名称的截图：
+设计稿交接时，按产品段清单为每个适用页面生成指定名称的截图。若验收计划约定 `screenshot_viewports`，使用对应 CSS 视口并执行 `screenshot --viewport PATH`：
 
 ```sh
-python3 "$HLBROWSE_DIR/browse.py" "knowledge/doc/v1/design/order.html" \
-  'visible main' 'screenshot knowledge/doc/v1/design/screenshot-order.png'
+python3 "$BROWSER_TOOLS_DIR/browse.py" "knowledge/doc/v1/design/order.html" \
+  'viewport 1024 768' 'visible main' 'screenshot --viewport knowledge/doc/v1/design/screenshot-order.png'
 ```
 
 需要边看结果边决定下一步时，仅传目标，在同一终端逐行输入下表的命令；每条完成后输出结果，EOF 结束会话。批量调用也可用标准输入传入同样的多行步骤。选择器使用 Playwright locator 语法，含空格的参数在步骤内使用引号，例如 `'click "text=Save draft"'`。断言、导航或命令失败时返回非零，后续步骤不会执行。
 
 | 目的 | 命令 | 证据或行为 |
 |---|---|---|
+| 设置视口 | `viewport W H` | 将当前页面改为 W×H CSS px；后续 `screenshot --viewport` 按该尺寸输出，设备像素比固定为 1 |
 | 导航、标签页 | `goto URL`、`load-html FILE`、`back`、`forward`、`reload`、`url`、`newtab URL`、`tabs`、`tab 0` | 目标可以是 http(s)、本地路径、file URL 或 about:blank。标签索引从零开始 |
 | 操作、断言 | `click SEL`、`dblclick SEL`、`fill SEL "值"`、`select SEL "值"`、`hover SEL`、`press Enter`、`type "文本"`、`scroll [SEL]`、`expect-text SEL "预期全文"` | type 向焦点元素输入文本。scroll 将元素滚入视口，省略选择器时滚到页底 |
 | 可见业务文案 | `expect-visible-text SEL "预期全文"` | 在可见元素上核对渲染文本。验收提示、空态等用户反馈时，在操作前后分别验证。另有 `expect-text` 可核对 DOM 文本，包括隐藏元素 |
@@ -60,7 +57,7 @@ python3 "$HLBROWSE_DIR/browse.py" "knowledge/doc/v1/design/order.html" \
 | 结构差异 | `snapshot`、`accessibility`、`snapshot -s SEL`、`snapshot -D`、`snapshot -D -s SEL` | 前两者读取整页可访问性树。用同一个选择器可只比较对应区域。差异命令需要同范围的基准快照 |
 | 视觉证据 | `screenshot PATH`、`screenshot --viewport PATH`、`screenshot SEL PATH`、`snapshot -a -o PATH`、`pdf PATH` | 全页、当前视口、元素和带编号标注的 PNG，以及打印版 PDF。省略全页或视口截图路径时写入当前目录 screenshot.png |
 | 断点布局 | `responsive PREFIX` | 同一页面状态输出 mobile 375×812、tablet 768×1024、desktop 1280×720 三张视口截图，并恢复原视口 |
-| 上线冒烟 | `console --errors`、`expect-clean`、`perf` | 查看本次会话页面异常与控制台错误，或断言没有错误。perf 读取当前导航的 TTFB、DOM 就绪和加载耗时，单位 ms |
+| 上线冒烟 | `console --errors`、`expect-clean`、`expect-network-clean`、`perf` | 分别核对页面/控制台错误与本次会话的失败请求、5xx 响应。perf 读取当前导航的 TTFB、DOM 就绪和加载耗时，单位 ms |
 | 网络取证 | `network` | 从首次导航起列出当前会话各标签页的 HTTP(S) 响应与失败事件。每条记录仅包含方法、状态和 URL 路径，连接失败标为 failed。省去域名、查询串和片段，不收集请求头、Cookie 或请求体 |
 
 比较已确认的产品原型或指定竞品时，使用[界面与交互对照命令](reference-check.md)采集基线，按 TC 在候选前端重跑。

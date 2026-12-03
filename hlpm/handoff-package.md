@@ -142,7 +142,7 @@ TC 的前置条件写成可复现的业务状态，如“以主管身份查看�
 }
 ```
 
-- **可操作网页。** `mode=browser` 时，用本库 `hlbrowse/reference_check.py` 按同一份操作与测量规则先 `capture` 竞品，再 `compare` `design/` 内 TC 起始页。比较结果写入 `design/checks/<TC>.reference/observation.json`，保留同目录截图与基线所附证据。交接会重核规则、参考摘要、场景、起始页及实测的本地资源。经确认的差异写进可选字段 `adaptation`，并在规则中选择实际要跟随的维度。开发、QA 接收相同规则和基线，在实际候选版本再执行比较。
+- **可操作网页。** `mode=browser` 时，用本库 `browser_tools/reference_check.py` 按同一份操作与测量规则先 `capture` 竞品，再 `compare` `design/` 内 TC 起始页。比较结果写入 `design/checks/<TC>.reference/observation.json`，保留同目录截图与基线所附证据。交接会重核规则、参考摘要、场景、起始页及实测的本地资源。经确认的差异写进可选字段 `adaptation`，并在规则中选择实际要跟随的维度。开发、QA 接收相同规则和基线，在实际候选版本再执行比较。
 - **截图、录屏或人工实测。** `mode=manual` 时填写 `origin`、`baseline`、`sha256`、`kind`（`screenshot`、`recording`、`observation`）及 `dimension`（`appearance`、`interaction`、`motion`）。截图仅支撑该帧的外观；操作与动效须有可核对的录像区间或真实操作记录。评审人对照参考与当前原型，在 `design/checks/<TC>.reference/observation.json` 登记 `scenario`、`reviewer`、`when`、`expected`、`actual`、`status`，并填写 `baseline_sha256` 与 `prototype_sha256`。后者是**本次原型运行报告** `design/checks/<TC>.json` 的原始文件摘要；`status=pass` 才能通过。候选另按 [QA 报告格式](../hltest/acceptance-reports.md) 实测。
   使用截图或录屏原件时，把实际原型同状态的截图或短录像保存在本次人工报告所在目录或子目录。记录 `"actual_artifact":"frames/menu-open.png"` 和 `actual_sha256`（该文件的原始字节摘要）。原件使用 `baseline` 单独留存。外观截图可用 PNG、JPEG、WebP；动效的两侧材料都须含多帧，以本机 `ffprobe` 核对可读视频帧，签核人复核变化内容和时间点。录屏优先用 MP4 或 WebM，无法解码的动画可导出短录像。普通截图无需视频工具。
 - **未观察到。** `mode=pending` 填 `origin` 和 `reason`，保留待证项直至补到材料。必测项仍待证时正式交接失败。产品明确决定移出本期时，使用来源清单已有的 `waiver` 记录决定与依据。
@@ -157,7 +157,7 @@ python3 "/实际技能目录/hlpm/check-handoff.py" "$VERSION_DIR" --ui no --scr
 
 运行前将 `VERSION_DIR` 设为本次选定的实际目录。产品交接人在定稿后将两项输出保存在交接记录并传给开发与 QA。`plan_sha256` 对应 `acceptance-plan.json` 的原始字节。`spec_sha256` 绑定 `prd.md`、`test-cases.md`、`non-functional-requirements.md` 及分册版附录中实际选交的分册，逐份计入文件名与原始字节。开发可以继续在矩阵回填提交和验证结果。
 
-正式检查会拒绝只有占位词的 `non-functional-requirements.md`。自检仍有待核或待审项时，默认输出提示；要求先完成评审的团队加 `--require-reviewed` 使其失败。
+正式检查接受非功能条款里的接口路径参数和 JSON 示例，并检查未填写的模板提示。自检表状态为“失败”或评审记录为“已审需修改”时退回本次交接。待核、待审和缺少适用评审记录的项默认提示，正式要求评审完成时用 `--require-reviewed` 阻止交接。该选项读取下方表格的状态列，旧包没有结构化记录时可先按普通模式核查，严格交接前在原自检报告补齐当前结论、免审选择或不适用原因。
 
 开发接收时从上游交接记录取得 `HANDOFF_SPEC_SHA256`，沿用本包相同的三个开关及预期页面清单，在上述命令末尾追加 `--spec-sha256 "$HANDOFF_SPEC_SHA256"`，并将输出的 `plan_sha256` 与上游记录比对。QA 使用同一对摘要复验。定稿文档发生变更时，先复核差异与受影响的用例，取得新交接记录后再接收。旧包可加 `--files-only` 盘点原有文件。正式接收前从已确认原件补录计划并按表头整理现有定义，再运行正式检查。通过后核对页面内容、截图状态、各文档实际修订及签核。
 
@@ -216,7 +216,7 @@ python3 "/实际技能目录/hlpm/check-handoff.py" "$VERSION_DIR" --ui no --scr
 
 对 PRD、设计和用例分别记录“待审、已审通过、已审需修改、用户免审、不适用”。免审记录用户选择，签核人数为零；无 UI 时设计行记不适用。其余材料按适用的自检记录交付。已审注明实际参与者、执行方式与意见位置；同一会话的多个角色视角只记为一次会话评审。需要独立或人工签核时记录实际签核人；缺签保持待审。
 
-自检失败时按编号退回负责步骤。需求修订返回 4b，设计返回 6b，用例返回 8，矩阵或版本问题返回 9.5，非功能问题返回 10。复验受影响的条目，向用户说明修改和证据，并确认是否复审。
+自检失败时按编号退回负责步骤。需求修订按已选形式返回 [Mini PRD 的 4b](prd-mini.md) 或 [标准稿的 4b](prd-cards.md)，其他写法返回 [PRD 步骤 4](SKILL.md#需求与-prd)；设计返回 6b，用例返回 8，矩阵或版本问题返回 9.5，非功能问题返回 10。按[同版同步与复审](disciplines/strong-sync.md)复验受影响的条目并处理自检结果。
 
 ## 完整交接步骤
 
@@ -226,7 +226,7 @@ python3 "/实际技能目录/hlpm/check-handoff.py" "$VERSION_DIR" --ui no --scr
 
 **9.5. 一致性终检。** `analyst` 按[一致性矩阵](consistency-rules.md)抽取业务规则、状态机、权限及非功能要求，主代理写入 `{version_dir}/consistency-matrix.md`，只读 `verifier` 核对。逐个核验 BL → AC → 一个或多个 TC，设计适用时按本期页面清单逐项核对页面实物和状态。纯后端的设计列填写 N/A 和原因。设计托管在子目录时使用完整相对路径。为性能、安全、兼容保留来源、适用场景、负责人和验证方法；既有指标可引用，“待测”保留为缺口，影响验收时需明确处理。
 
-检查矩阵的数据行和不一致清单。产品段保留代码测试、提交及实现结果待开发回填；适用的产品项能逐行追溯、豁免有据、阻断缺口已处理后才能通过。发生不一致时回到 4b、6b 或 8，更新受影响的 BL/AC/TC、流程、页面和证据。同版未变内容引用现有记录。告知影响和复验结果，询问用户是否复审受影响文档。
+检查矩阵的数据行和不一致清单。产品段保留代码测试、提交及实现结果待开发回填；适用的产品项能逐行追溯、豁免有据、阻断缺口已处理后才能通过。发生不一致时按所选写法回到 [Mini PRD 的 4b](prd-mini.md)、[标准稿的 4b](prd-cards.md) 或 [PRD 步骤 4](SKILL.md#需求与-prd)，并复核 6b、8 中受影响的 BL/AC/TC、流程、页面和证据。同版未变内容引用现有记录。按[同版同步与复审](disciplines/strong-sync.md)记录影响、复验结果和下一步。
 
 **10. 非功能需求。** 复核 PRD 阶段已定稿的 `{version_dir}/non-functional-requirements.md`；轻量版转正式交接时补齐。将适用的性能、安全、兼容指标和验证方式与矩阵对齐。使用现有 SLO 或接口兼容策略时写出文件、版本和章节。以实际需求决定是否需要 QPS、延迟或浏览器清单。
 

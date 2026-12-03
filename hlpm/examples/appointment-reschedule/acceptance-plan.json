@@ -1,0 +1,20 @@
+{
+  "scope": "门店预约改期/v1",
+  "sources": [
+    {
+      "id": "REQ-01",
+      "origin": "本示例 prd.md 的 BL-1 演示场景",
+      "text": "前台可为同一预约换时段，取消或时段冲突时保留原预约，成功后详情和改期记录同步，刷新仍能读到新时间。",
+      "acs": ["AC-01", "AC-02", "AC-03"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "TC-01",
+      "acs": ["AC-01", "AC-02", "AC-03"],
+      "pages": ["appointment.html"],
+      "object": "QY-0418",
+      "viewport": [1024, 768]
+    }
+  ]
+}

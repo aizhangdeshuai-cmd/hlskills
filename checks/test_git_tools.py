@@ -1,0 +1,129 @@
+"""Behavior checks for release notes, history windows and push previews."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class GitToolChecks(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.repo = self.base / "work"
+        self.repo.mkdir()
+        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        self.git("init", "-q")
+        self.git("symbolic-ref", "HEAD", "refs/heads/topic")
+        self.git("config", "user.name", "Tester")
+        self.git("config", "user.email", "tester@example.invalid")
+
+    def run_command(self, *cmd, **kwargs):
+        return subprocess.run(cmd, cwd=self.repo, env=self.env, capture_output=True, text=True, **kwargs)
+
+    def git(self, *args):
+        return self.run_command("git", *args, check=True).stdout.strip()
+
+    def commit(self, name, content, date=None):
+        (self.repo / name).write_text(content, encoding="utf-8")
+        self.git("add", "--", name)
+        if date:
+            self.env.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+        self.git("commit", "-qm", name)
+        return self.git("rev-parse", "HEAD")
+
+    def verify_release(self, *options):
+        sha = self.git("rev-parse", "HEAD")
+        ci = self.base / "ci.json"
+        ci.write_text(json.dumps({"headSha": sha, "status": "completed", "conclusion": "success"}))
+        return self.run_command(sys.executable, "-B", ROOT / "hlrelease/verify-release.py",
+                                "--tag", "v2.0", "--commit", sha, "--ci", ci,
+                                "--version-file", "VERSION", *options)
+
+    def test_prepared_notes_check_target_body_against_previous_tag(self):
+        self.commit("VERSION", "2.0\n")
+        notes = "## [2.0]\n- Added exports.\n- Added reports.\n## [1.0]\n- Original.\n"
+        self.commit("CHANGELOG.md", notes)
+        self.git("tag", "old")
+        self.assertEqual(self.verify_release().returncode, 0)
+        self.commit("CHANGELOG.md", notes.replace("Original", "Earlier correction"))
+        result = self.verify_release("--previous-tag", "old")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("v2.0 的正文", result.stderr)
+
+        self.commit("CHANGELOG.md", notes.replace("Added reports.", "Added reports. Shipped in #27."))
+        self.assertEqual(self.verify_release("--previous-tag", "old").returncode, 0)
+
+    def test_custom_inline_notes_and_first_changelog_in_existing_project(self):
+        self.commit("VERSION", "2.0\n")
+        self.git("tag", "no-log")
+        notes = "v2.0 | Order report\nv1.0 | Older report\n"
+        self.commit("CHANGELOG.md", notes)
+        self.git("tag", "prewritten")
+        template = ("--changelog-entry", "{tag} | {note}")
+        self.assertEqual(self.verify_release(*template, "--previous-tag", "no-log").returncode, 0)
+        self.commit("CHANGELOG.md", notes.replace("Older report", "Corrected old note"))
+        self.assertNotEqual(self.verify_release(*template, "--previous-tag", "prewritten").returncode, 0)
+        self.commit("CHANGELOG.md", notes.replace("Order report", "Order report including taxes"))
+        self.assertEqual(self.verify_release(*template, "--previous-tag", "prewritten").returncode, 0)
+
+    def test_custom_inline_note_also_checks_new_section_body(self):
+        self.commit("VERSION", "2.0\n")
+        old = "v2.0 | Maintenance\n- Fixed old issue.\nv1.0 | Older report\n"
+        self.commit("CHANGELOG.md", old)
+        self.git("tag", "before-body")
+        self.commit("CHANGELOG.md", old.replace("Fixed old issue.", "Fixed old issue and callback retry."))
+        result = self.verify_release("--changelog-entry", "{tag} | {note}", "--previous-tag", "before-body")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_profile_includes_window_edges_across_an_older_child(self):
+        self.commit("before", "file", "2024-05-31T23:59:59Z")
+        self.commit("first", "file", "2024-06-01T00:00:00Z")
+        self.commit("old-child", "file", "2024-05-01T12:00:00Z")
+        self.commit("last", "file", "2024-06-30T23:59:59Z")
+        self.commit("after", "file", "2024-07-01T00:00:00Z")
+        result = self.run_command(sys.executable, "-B", ROOT / "hllegacy/git_profile.py",
+                                  "--root", self.repo, "--since", "2024-06-01",
+                                  "--until", "2024-06-30", check=True)
+        for row in ("全部提交 | 2", "非合并提交 | 2", "| first | 1 |", "| last | 1 |"):
+            self.assertIn(row, result.stdout)
+        for name in ("before", "old-child", "after"):
+            self.assertNotIn(f"| {name} |", result.stdout)
+
+    def test_push_previews_both_branch_states_and_hides_transport_output(self):
+        old = self.commit("initial", "contents")
+        self.commit("added", "new")
+        self.git("remote", "add", "origin", "https://example.invalid/private-url-marker")
+        shim = self.base / "git"
+        shim.write_text("#!/bin/sh\n"
+                        'if [ "$1" = push ]; then\n'
+                        '  echo "transport-error-marker" >&2\n'
+                        '  exit 17\nfi\n'
+                        'exec "$REAL_GIT" "$@"\n')
+        shim.chmod(0o755)
+        self.env["REAL_GIT"] = shutil.which("git")
+        self.env["PATH"] = os.pathsep.join((str(self.base), self.env["PATH"]))
+        cmd = ("bash", ROOT / "push-to-github.sh", "topic")
+        new = self.run_command(*cmd, input="no\n", check=True)
+        self.assertIn("尚无 origin/topic 跟踪记录", new.stdout)
+        self.assertIn("initial", new.stdout)
+        self.assertIn("已取消", new.stdout)
+        self.assertNotIn("private-url-marker", new.stdout + new.stderr)
+        self.git("update-ref", "refs/remotes/origin/topic", old)
+        failure = self.run_command(*cmd, input="yes\n")
+        self.assertNotEqual(failure.returncode, 0)
+        self.assertIn("本地领先跟踪分支: 1", failure.stdout)
+        self.assertIn("退出码 17", failure.stdout)
+        self.assertNotIn("transport-error-marker", failure.stdout + failure.stderr)
+        self.assertNotIn("private-url-marker", failure.stdout + failure.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,6 @@
 # 对照产品原型或竞品的界面与交互
 
-为每个要还原的用例建立一份 JSON 契约。选择可重复到达的页面、视口、测试数据和关键状态。本项目确认的前端原型按[原型交接](../hlpm/prototype-handoff.md)以 `capture --prototype` 采集。本页的竞品示例使用普通 `capture`。浏览器安装见 [hlbrowse](SKILL.md)。
+为每个要还原的用例建立一份 JSON 契约。选择可重复到达的页面、视口、测试数据和关键状态。本项目确认的前端原型按[原型交接](../hlpm/prototype-handoff.md)以 `capture --prototype` 采集。本页的竞品示例使用普通 `capture`。浏览器安装见 [browser_tools](SKILL.md)。
 
 ## 菜单示例
 
@@ -48,19 +48,19 @@
 
 ## 采集、比较与复核
 
-`HLBROWSE_DIR` 指向本库 hlbrowse 目录，`VERSION_DIR` 为业务项目的版本目录，`REFERENCE_TARGET` 和 `CANDIDATE_TARGET` 分别为参考页面和被测实现的 URL 或本地 HTML 路径。仅在有代表性的安全样本上采集。每次指定新的输出目录。
+`BROWSER_TOOLS_DIR` 指向本库 browser_tools 目录，`VERSION_DIR` 为业务项目的版本目录，`REFERENCE_TARGET` 和 `CANDIDATE_TARGET` 分别为参考页面和被测实现的 URL 或本地 HTML 路径。仅在有代表性的安全样本上采集。每次指定新的输出目录。
 
 ```sh
 RECIPE="$VERSION_DIR/analysis/reference/TC-01.json"
 REF_DIR="$VERSION_DIR/analysis/reference/TC-01"
-python3 "$HLBROWSE_DIR/reference_check.py" capture "$RECIPE" "$REFERENCE_TARGET" "$REF_DIR"
-python3 "$HLBROWSE_DIR/reference_check.py" coverage "$RECIPE" "$REF_DIR/observation.json"
+python3 "$BROWSER_TOOLS_DIR/reference_check.py" capture "$RECIPE" "$REFERENCE_TARGET" "$REF_DIR"
+python3 "$BROWSER_TOOLS_DIR/reference_check.py" coverage "$RECIPE" "$REF_DIR/observation.json"
 
 # 审阅截图和读数，将当时确认的 sha256 输出保存在产品交接记录，读取为 REFERENCE_SHA256。
-python3 "$HLBROWSE_DIR/reference_check.py" compare "$RECIPE" "$VERSION_DIR/design/list.html" \
+python3 "$BROWSER_TOOLS_DIR/reference_check.py" compare "$RECIPE" "$VERSION_DIR/design/list.html" \
   "$VERSION_DIR/design/checks/TC-01.reference" --baseline "$REF_DIR/observation.json" --baseline-sha256 "$REFERENCE_SHA256"
 
-python3 "$HLBROWSE_DIR/reference_check.py" compare "$RECIPE" "$CANDIDATE_TARGET" \
+python3 "$BROWSER_TOOLS_DIR/reference_check.py" compare "$RECIPE" "$CANDIDATE_TARGET" \
   "$QA_DIR/TC-01" --baseline "$REF_DIR/observation.json" --baseline-sha256 "$REFERENCE_SHA256" --revision "$CANDIDATE"
 ```
 

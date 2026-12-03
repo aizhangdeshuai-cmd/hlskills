@@ -8,8 +8,8 @@ import subprocess
 import sys
 
 
-def git(root, *args):
-    result = subprocess.run(['git', '-C', str(root), *args], capture_output=True)
+def git(root, *args, revisions=None):
+    result = subprocess.run(['git', '-C', str(root), *args], input=revisions, capture_output=True)
     if result.returncode:
         raise ValueError(result.stderr.decode(errors='replace').strip() or 'Git 读取失败')
     return result.stdout
@@ -37,16 +37,28 @@ def main():
         if not sep or not name or not raw or path.is_absolute() or '..' in path.parts or path in layers:
             parser.error('--layer 须为 名称=仓内相对路径，同一路径只能归入一层')
         layers[path] = name
-    window = [f'--since={args.since}T00:00:00Z', f'--until={args.until}T23:59:59Z']
+    epoch = date(1970, 1, 1)
+    start = (args.since - epoch).days * 86400
+    stop = ((args.until - epoch).days + 1) * 86400
     try:
         if git(args.root, 'rev-parse', '--show-prefix').strip():
             raise ValueError('--root 须指向所选仓库根目录')
         commit = git(args.root, 'rev-parse', '--verify', '--end-of-options', args.ref + '^{commit}').decode().strip()
         shallow = git(args.root, 'rev-parse', '--is-shallow-repository').strip() == b'true'
-        total = int(git(args.root, 'rev-list', '--count', *window, commit, '--'))
+        # A rebased/imported parent can be newer than its child. Filter after traversing.
+        history = git(args.root, 'rev-list', '--timestamp', commit, '--')
+        revisions = []
+        for row in history.splitlines():
+            timestamp, sha = row.split()
+            if start <= int(timestamp) < stop:
+                revisions.append(sha)
+        total = len(revisions)
         # Two NULs and a literal tag delimit commits, even for unusual filenames.
-        raw = git(args.root, 'log', '--no-merges', '--find-renames', '-z',
-                  '--format=format:%x00%x00COMMIT:%aN%x00', '--name-only', *window, commit, '--')
+        raw = b''
+        if revisions:
+            raw = git(args.root, 'log', '--no-walk=unsorted', '--no-merges', '--find-renames', '-z',
+                      '--format=format:%x00%x00COMMIT:%aN%x00', '--name-only', '--stdin',
+                      revisions=b'\n'.join(revisions) + b'\n')
     except (OSError, ValueError) as error:
         parser.exit(1, f'无法生成 Git 画像：{error}\n')
     files, authors, directories, layer_counts = Counter(), Counter(), Counter(), Counter()

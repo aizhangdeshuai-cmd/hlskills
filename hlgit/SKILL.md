@@ -88,7 +88,7 @@ Not-tested: Token refresh with expired provider tokens
 - **禁止**直接提交到 main 分支
 - **禁止**对已推送的共享分支执行 rebase
 - 强制推送使用 `--force-with-lease`
-- **禁止**跳过 Git hooks（`--no-verify`、`--no-gpg-sign`）
+- 默认不跳过 Git hooks；紧急修复按项目 hook 策略显式放行并记录原因。`--no-gpg-sign` 只控制签名，按项目签名政策处理
 - 建议配置 `/hlhooks` 中的 force push 拦截 hook，自动阻止 `git push --force` 到 main/master
 
 ---

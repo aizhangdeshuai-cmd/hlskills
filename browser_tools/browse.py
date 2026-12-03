@@ -106,6 +106,10 @@ class Session:
     def run(self, words):
         page = self.page
         match words:
+            case ["viewport", width, height]:
+                if not width.isdecimal() or not height.isdecimal() or not (1 <= int(width) <= 10000 and 1 <= int(height) <= 10000):
+                    raise ValueError("viewport 宽高须为 1–10000 的 CSS 像素整数")
+                page.set_viewport_size({"width": int(width), "height": int(height)})
             case ["goto", target]:
                 navigate(page, target)
             case ["load-html", filename]:
@@ -213,6 +217,11 @@ class Session:
                 return self.errors
             case ["network"]:
                 return self.network
+            case ["expect-network-clean"]:
+                failures = [item for item in self.network if item["status"] == "failed"
+                            or isinstance(item["status"], int) and item["status"] >= 500]
+                if failures:
+                    raise ValueError(f"检测到 {len(failures)} 条失败请求或 5xx 响应")
             case ["expect-clean"]:
                 if self.errors:
                     raise ValueError(f"检测到 {len(self.errors)} 条页面或控制台错误")
@@ -223,7 +232,7 @@ class Session:
                               loadMs:n.loadEventEnd} : null;
                 }""")
             case _:
-                raise ValueError("未知命令或参数个数错误，见 hlbrowse/SKILL.md 的命令表。")
+                raise ValueError("未知命令或参数个数错误，见 browser_tools/README.md 的命令表。")
 
 
 def main():
@@ -236,15 +245,14 @@ def main():
     try:
         from playwright.sync_api import Error, sync_playwright
     except ImportError:
-        parser.exit(2, "缺少 Python Playwright。请按 hlbrowse/SKILL.md 安装 requirements.txt。\n")
+        parser.exit(2, "缺少 Python Playwright。请按 browser_tools/README.md 安装 requirements.txt。\n")
 
     step = "启动浏览器"
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel=args.channel, headless=not args.headed,
-                                                  chromium_sandbox=True)
+            browser = playwright.chromium.launch(channel=args.channel, headless=not args.headed)
             try:
-                context = browser.new_context(viewport={"width": 1280, "height": 720})
+                context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
                 context.set_default_timeout(5000)
                 context.set_default_navigation_timeout(30000)
                 page = context.new_page()
@@ -263,7 +271,7 @@ def main():
             finally:
                 browser.close()
     except (Error, ValueError, OSError, AssertionError) as exc:
-        parser.exit(1, f"{step}失败：{exc}\n")
+        parser.exit(2 if step == "启动浏览器" else 1, f"{step}失败：{exc}\n")
 
 
 if __name__ == "__main__":

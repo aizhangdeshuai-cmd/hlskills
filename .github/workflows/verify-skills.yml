@@ -1,0 +1,34 @@
+name: Verify candidate archive
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Unpack the exact candidate commit
+        run: |
+          mkdir "$RUNNER_TEMP/candidate"
+          git archive "$GITHUB_SHA" | tar -x -C "$RUNNER_TEMP/candidate"
+      - name: Prepare verification tools
+        run: |
+          cd "$RUNNER_TEMP/candidate"
+          python -m pip install -r browser_tools/requirements.txt
+          python -m playwright install --with-deps chromium
+          npm install --global @openai/codex@0.134.0
+          codex --version
+      - name: Run the distributed checks against the candidate archive
+        run: |
+          cd "$RUNNER_TEMP/candidate"
+          test -f tests/test_install_lifecycle.py
+          test -f checks/test_packaged_browser.py
+          python -B -m unittest discover -s tests
+          python -B -m unittest discover -s checks

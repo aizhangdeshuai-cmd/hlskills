@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>预约详情 · 青野陶作</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #202d29;
+      --muted: #55645d;
+      --line: #d9dfd5;
+      --paper: #faf9f5;
+      --pine: #244e42;
+      font: 16px/1.55 "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #3177aa; outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .wrap { width: min(920px, calc(100% - 48px)); margin-inline: auto; }
+    header { background: var(--pine); color: #fff; }
+    header .wrap { min-height: 64px; display: flex; align-items: center; gap: 16px; }
+    .brand { font: 600 21px/1.3 "Songti SC", "SimSun", serif; letter-spacing: .08em; }
+    .desk { padding-inline-start: 16px; border-inline-start: 1px solid #7c988d; font-size: 14px; }
+    main { padding-block: 48px; }
+    .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+    h1, h2, p, dl, dd { margin: 0; }
+    h1 { font-size: 32px; letter-spacing: -.04em; line-height: 1.2; }
+    h2 { margin-bottom: 14px; font-size: 18px; }
+    .meta { color: var(--muted); font-size: 14px; }
+    .details { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; }
+    .card { padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .booking { background: #e9efe5; border-color: #cbd8c8; }
+    .slot { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin: 14px 0 6px; }
+    #booked-time { font: 500 50px/1.15 "Inter", "Helvetica Neue", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
+    .booking .primary { margin-top: 24px; }
+    dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
+    dt { color: var(--muted); }
+    .activity { margin-top: 20px; padding: 18px 2px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    .activity h2 { margin-bottom: 4px; }
+    .primary, .secondary { border-radius: 8px; min-height: 42px; padding: 8px 16px; font-weight: 600; }
+    .primary { border: 1px solid var(--pine); background: var(--pine); color: white; }
+    .primary:hover:enabled { background: #16392f; }
+    .primary:disabled { cursor: default; color: #68766d; background: #e3e8e0; border-color: #d1d8cf; }
+    .secondary { background: white; border: 1px solid #c0c9be; color: var(--ink); }
+    dialog { width: min(420px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); }
+    dialog::backdrop { background: rgb(21 37 31 / 46%); }
+    dialog h2 { margin-bottom: 4px; font-size: 22px; }
+    fieldset { margin: 20px 0 0; padding: 0; border: 0; }
+    legend { margin-bottom: 8px; font-weight: 600; }
+    .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+    .choices label { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); padding: 8px 10px; border-radius: 8px; }
+    .choices label:has(:checked) { background: #e9efe5; border-color: var(--pine); }
+    input { accent-color: var(--pine); margin: 0; }
+    .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+    #conflict { color: #922c21; margin-top: 12px; }
+    #feedback:not(:empty) { margin-top: 14px; color: var(--pine); }
+    #review { margin-top: 24px; }
+    @media (max-width: 640px) {
+      .wrap { width: calc(100% - 32px); }
+      main { padding-block: 28px; }
+      .details { grid-template-columns: 1fr; }
+      .card { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="wrap"><span class="brand">青野陶作</span><span class="desk">门店预约</span></div></header>
+  <main class="wrap">
+    <div class="page-head"><h1>预约详情</h1><p class="meta">预约号 <b id="booking-id">QY-0418</b></p></div>
+    <div class="details">
+      <section class="card booking" aria-labelledby="booking-title">
+        <h2 id="booking-title">到店安排</h2>
+        <div class="slot"><time id="booked-time">13:30</time><span>11 月 26 日 · 周四</span></div>
+        <p class="meta">拉坯体验 · 90 分钟</p>
+        <button type="button" class="primary" id="reschedule">调整时间</button>
+        <p role="status" id="feedback"></p>
+      </section>
+      <section class="card"><h2>预约信息</h2><dl>
+        <div><dt>预约人</dt><dd>林女士</dd></div>
+        <div><dt>人数</dt><dd>2 人</dd></div>
+        <div><dt>门店</dt><dd>南岸工作室</dd></div>
+      </dl></section>
+    </div>
+    <section class="activity"><div><h2>最近一次改期</h2><p id="history-line">暂无改期记录</p></div><span class="meta" id="change-count">0 次</span></section>
+    <aside id="review" hidden><a href="../prd.md#bl-1-调整到店时间">查看 BL-1 交互与验收</a> · <a href="appointment.html">重新开始演示</a></aside>
+  </main>
+
+  <dialog id="time-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-info">
+    <form id="change-form">
+      <h2 id="dialog-title">调整到店时间</h2>
+      <p class="meta" id="dialog-info">11 月 26 日 · 南岸工作室 · 2 人</p>
+      <fieldset id="time-options"><legend>选择时段</legend><div class="choices">
+        <label><input type="radio" name="slot" id="slot-1330" value="13:30">13:30</label>
+        <label><input type="radio" name="slot" id="slot-1400" value="14:00">14:00</label>
+        <label><input type="radio" name="slot" id="slot-1500" value="15:00">15:00</label>
+      </div></fieldset>
+      <p id="conflict" role="alert" hidden>14:00 刚刚满额，请选择其他时段。</p>
+      <div class="actions"><button type="button" class="secondary" id="cancel">取消</button><button type="submit" class="primary" id="save">保存改期</button></div>
+    </form>
+  </dialog>
+  <script>
+    const byId = id => document.getElementById(id);
+    const dialog = byId('time-dialog');
+    const form = byId('change-form');
+    const trigger = byId('reschedule');
+    let submitting = false;
+    // The fragment holds only this offline fixture's time and revision, so refresh restores the demo.
+    function booking() {
+      const snapshot = new URLSearchParams(location.hash.slice(1));
+      const time = snapshot.get('time');
+      const count = Number(snapshot.get('changes'));
+      if (['13:30', '15:00'].includes(time) && Number.isSafeInteger(count) && count > 0) return {time, count};
+      return {time: '13:30', count: 0};
+    }
+    function renderBooking() {
+      const {time, count} = booking();
+      byId('booked-time').textContent = time;
+      byId('change-count').textContent = count + ' 次';
+      byId('history-line').textContent = count ? (time === '15:00' ? '13:30' : '15:00') + ' → ' + time : '暂无改期记录';
+    }
+    function updateSave() {
+      byId('save').disabled = submitting || form.elements.slot.value === booking().time;
+    }
+    trigger.onclick = () => {
+      form.elements.slot.value = booking().time;
+      byId('feedback').textContent = '';
+      byId('conflict').hidden = true;
+      updateSave();
+      dialog.showModal();
+      form.querySelector(':checked').focus();
+    };
+    form.onchange = () => { byId('conflict').hidden = true; updateSave(); };
+    byId('cancel').onclick = () => dialog.close();
+    dialog.oncancel = event => { if (submitting) event.preventDefault(); };
+    dialog.onclose = () => trigger.focus();
+    form.onsubmit = event => {
+      event.preventDefault();
+      const selected = form.elements.slot.value;
+      const current = booking();
+      if (submitting || selected === current.time) return;
+      submitting = true;
+      byId('time-options').disabled = true;
+      byId('cancel').disabled = true;
+      byId('save').textContent = '正在保存…';
+      updateSave();
+      // A local response fixture exercises the same submit and recovery path as a service call.
+      setTimeout(() => {
+        submitting = false;
+        byId('time-options').disabled = false;
+        byId('cancel').disabled = false;
+        byId('save').textContent = '保存改期';
+        if (selected === '14:00') {
+          byId('conflict').hidden = false;
+          form.querySelector(':checked').focus();
+        } else {
+          const snapshot = new URLSearchParams({time: selected, changes: String(current.count + 1)});
+          history.replaceState(null, '', '#' + snapshot);
+          renderBooking();
+          dialog.close();
+          byId('feedback').textContent = '改期成功，新的到店时间为 ' + selected + '。';
+        }
+        updateSave();
+      }, 180);
+    };
+    byId('review').hidden = new URLSearchParams(location.search).get('bl-review') !== '1';
+    window.addEventListener('hashchange', renderBooking);
+    renderBooking();
+  </script>
+</body>
+</html>

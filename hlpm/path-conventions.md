@@ -52,7 +52,7 @@ VERSION_DIR=$(python3 "$HLPM_DIR/version.py" resolve . docs/v7) || exit 1
 | list 输出 | 空标记 | 可做的工作 |
 |---|---|---|
 | ready | 无 | 待产品打包或开发接收，按条件继续。 |
-| rejected | `.dev-rejected` | 开发在 `{version_dir}/handoff-rejection.md` 追加问题、定位与日期，再执行 `mark "$VERSION_DIR" reject`。产品追加修订证据，重新执行步骤 9.5 和 11，将原包交回复验。 |
+| rejected | `.dev-rejected` | 开发在 `{version_dir}/handoff-rejection.md` 追加问题、定位与日期，再执行 `mark "$VERSION_DIR" reject`。产品追加修订证据，重新执行步骤 9.5、11 和 12，刷新摘要与哈希后将原包交回复验。 |
 | accepted | `.dev-accepted` | 开发第 0 步对文件与适用内容均验收通过后执行 `mark "$VERSION_DIR" accept`。复验通过时替换拒收标记，拒收单和修订历史保留。 |
 | completed | `.dev-completed` | 第 13 步验证开发成果后，由写入角色根据 verifier 结论执行 `mark "$VERSION_DIR" complete`。发布与部署有各自的证据。 |
 | archived | `.product-archived` | 产品决定归档待接收或已拒收的包时执行 `mark "$VERSION_DIR" archive`。之后的发现操作仍展示历史状态。 |
@@ -168,8 +168,6 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 │   │   ├── spec.md                          # 项目设计规范（6a.1 优先查找 #1）
 │   │   ├── SKILL.md                         # 项目设计规范（6a.1 优先查找 #2）
 │   │   └── *.md                             # 其他设计规范文档（6a.1 兜底 #3）
-│   ├── analysis/                            # 分析相关(全局;版本快照在 doc/vN/analysis/)
-│   │   └── competitive-analysis.md          # 产品段：竞品分析报告
 │   ├── adr/                                 # 架构决策记录(与 hlkb 总库 adr/ 合并)
 │   │   └── NNNN-slug.md                     # 开发段：单个 ADR（编号 + 短横线描述）
 │   ├── user/                                # 用户文档
@@ -199,7 +197,7 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 
 | # | 交付物 | 路径 | Agent | 步骤 |
 |---|--------|------|-------|------|
-| 1 | 竞品分析报告 | `{version_dir}/analysis/competitive-analysis.md` | `analyst` 核证，主代理形成建议并写入 | 2b/2c |
+| 1 | 竞品分析报告（选择竞品范围时） | `{version_dir}/analysis/competitive-analysis.md` | `analyst` 核证，主代理形成建议并写入 | 需求澄清步骤 2；PRD 步骤 4 写入同版目录 |
 | 2 | PRD 及已选产品分册 | `{version_dir}/prd.md` 和 08、09 已选文件 | `analyst` 生成 → 写入文件 | 4 |
 | 3 | 设计稿 | `{version_dir}/design/<相对页面路径>.html` | `designer` | 6b |
 | 4 | 设计稿截图 | 与 HTML 同目录的 `screenshot-<文件主名>.png` | `designer` 优先用开发工具自带浏览器 | [6b.5](design-stage.md#6b5-截图与回填) |

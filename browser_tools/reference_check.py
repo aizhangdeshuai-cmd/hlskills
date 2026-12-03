@@ -207,7 +207,7 @@ def frame_difference(reference, candidate):
     try:
         from PIL import Image, ImageChops
     except ImportError as exc:
-        raise ValueError("精确画面对照需要安装 hlbrowse/requirements.txt 中的 Pillow") from exc
+        raise ValueError("精确画面对照需要安装 browser_tools/requirements.txt 中的 Pillow") from exc
     with Image.open(reference) as original, Image.open(candidate) as current:
         return ImageChops.difference(original.convert("RGBA"), current.convert("RGBA")).getbbox(alpha_only=False)
 
@@ -471,7 +471,7 @@ def run(args):
             host = "[" + host + "]"
         record["source"] = f"{url.scheme}://{host}" + (f":{url.port}" if url.port else "") + url.path
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(chromium_sandbox=True, channel=args.channel)
+        browser = pw.chromium.launch(channel=args.channel)
         context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1,
                                       offline=local, service_workers="block", locale=args.locale)
         context.set_default_timeout(5000)
@@ -564,7 +564,7 @@ def main():
         try:
             from playwright.sync_api import Error
         except ImportError:
-            parser.exit(2, "需要按 hlbrowse/SKILL.md 安装 Playwright\n")
+            parser.exit(2, "需要按 browser_tools/README.md 安装 Playwright\n")
         try:
             return run(args)
         except Error as exc:

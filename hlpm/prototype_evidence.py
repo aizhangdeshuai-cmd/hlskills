@@ -231,7 +231,7 @@ def run_case(package, key, channel):
     write_record(output, record)
     step = "启动"
     try:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hlbrowse"))
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "browser_tools"))
         from browse import Session, navigate
         from playwright.sync_api import sync_playwright
         validate_roles(case)
@@ -243,7 +243,7 @@ def run_case(package, key, channel):
         record["steps_sha256"] = digest(path)
         width, height = scenario_viewport(package, case) or [1280, 720]
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel=channel, chromium_sandbox=True)
+            browser = pw.chromium.launch(channel=channel)
             context = browser.new_context(viewport={"width": width, "height": height}, offline=True, service_workers="block")
             context.set_default_timeout(5000)
             requested = set()
