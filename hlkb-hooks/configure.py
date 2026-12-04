@@ -7,8 +7,13 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hlsetup"))
+from project_scope import project_root
 
 TAG = "# hlkb-hooks managed command\n"
 SENTINEL_TEXT = "Created by hlkb-hooks\n"
@@ -29,46 +34,23 @@ LEGACY_HASHES = {
 }
 
 
-def commands(p):
-    # Preset fragments are embedded in a shell case or a quoted ERE.
+def commands(p, *, built_in=False):
+    # Preserve the supported preset syntax in both handlers.
     for key, pattern in p.items():
         if not re.fullmatch(r"[A-Za-z0-9_./*?|()+^-]+", pattern):
             raise ValueError(f"Unsupported path pattern in {key}: {pattern!r}")
         if key.endswith("_globs") and not re.fullmatch(r"[A-Za-z0-9_./*?^-]+(?:\|[A-Za-z0-9_./*?^-]+)*", pattern):
             raise ValueError(f"Invalid shell glob in {key}: {pattern!r}")
-    rules = [(label, p[f"{kind}_globs"], p[f"sync_{kind}_dir"])
-             for kind, label in (("api", "api"), ("db", "db"), ("enum", "enum"),
-                                 ("error", "err"), ("test", "test"))]
+    kinds = ("api", "db", "enum", "error")
+    kinds = ("test", *kinds) if built_in else (*kinds, "test")
+    rules = [("err" if kind == "error" else kind, p[f"{kind}_globs"], p[f"sync_{kind}_dir"])
+             for kind in kinds]
     # Installed hooks stay self-contained if the source checkout moves.
     handler = Path(__file__).with_name("check_staged.py").read_text(encoding="utf-8")
-    pre_cmd = shlex.join(["python3", "-c", handler, p["root_dirs"], json.dumps(rules)])
+    command = ["python3", "-c", handler, str(Path.cwd()), p["root_dirs"], json.dumps(rules)]
+    return {event: (matcher, shlex.join([*command, event]))
+            for event, matcher in (("PreToolUse", "Bash"), ("PostToolUse", "Write|Edit|MultiEdit"))}
 
-    def to_case_patterns(globs):
-        parts = globs.split('|')
-        out = []
-        for part in parts:
-            # */controllers/* → *controllers*(任意位置出现即可)
-            if part.endswith('/*'):
-                out.append(f"*{part[:-2]}*")
-            elif '*' in part:
-                out.append(part)
-            else:
-                out.append(f"*{part}*")
-        return '|'.join(out)
-
-    # 渲染 PostToolUse command
-    post_cmd = (
-        "F=$(jq -r '.tool_input.file_path') || { echo 'hlkb-hooks: jq 不可用，无法检查文件路径' >&2; exit 2; }; "
-        "([ -f .hlskills ] || [ -d knowledge ]) || exit 0; "
-        "case \"$F\" in "
-        f"    {to_case_patterns(p['api_globs'])}) echo '🔔 接口文件变更,若涉及契约请同步 knowledge/api/';;"
-        f"    {to_case_patterns(p['db_globs'])}) echo '🔔 数据库/架构变更,请同步 knowledge/db/ 或新建 ADR';; "
-        f"    {to_case_patterns(p['enum_globs'])}) echo '🔔 枚举变更,请同步 knowledge/enums/';; "
-        f"    {to_case_patterns(p['error_globs'])}) echo '🔔 错误码变更,请同步 knowledge/error-codes/';; "
-        f"    {to_case_patterns(p['test_globs'])}) echo '🔔 测试变更,请同步 knowledge/tests/';; "
-        "esac; exit 0"
-    )
-    return {"PreToolUse": ("Bash", pre_cmd), "PostToolUse": ("Write|Edit|MultiEdit", post_cmd)}
 
 
 def is_legacy_hook(event, handler):
@@ -118,7 +100,16 @@ def main():
     parser.add_argument("--preset", default="default")
     parser.add_argument("--uninstall", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--root", type=Path, help="明确指定目标业务项目")
+    parser.add_argument("--verify-paths", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    try:
+        root = project_root(args.root)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if args.preset not in ("default", "java", "ehr"):
+        args.preset = str(Path(args.preset).resolve())
+    os.chdir(root)
 
     settings = Path(".claude/settings.local.json")
     backup = settings.with_suffix(".json.hlkb-hooks.bak")
@@ -127,7 +118,7 @@ def main():
     desired = {}
     if not args.uninstall:
         if args.preset in presets:
-            desired = commands(presets[args.preset]["patterns"])
+            desired = commands(presets[args.preset]["patterns"], built_in=True)
         elif Path(args.preset).is_file():
             desired = commands(json.loads(Path(args.preset).read_text())["patterns"])
         else:
@@ -139,6 +130,9 @@ def main():
         apply(settings, backup, sentinel, desired, args)
     finally:
         os.close(lock)
+    if args.verify_paths and not (args.dry_run or args.uninstall):
+        verify = Path(__file__).with_name("verify-paths.sh")
+        subprocess.run(["bash", verify, root], check=True)
 
 
 def apply(settings, backup, sentinel, desired, args):

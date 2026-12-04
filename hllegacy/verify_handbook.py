@@ -5,6 +5,8 @@ import re
 import shlex
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'hlkb'))
+from layout import private_or_snapshot
 
 HEADING = re.compile(r'^ {0,3}(#{1,6})[ \t]+(.+?)\s*$')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
@@ -51,7 +53,8 @@ def selected_lines(root, target):
     name, sep, title = target.partition('#')
     path = Path(name)
     if (path.is_absolute() or len(path.parts) < 2 or path.parts[0] != 'knowledge'
-            or path.parts[1].casefold() == 'doc' or any(p.startswith('.') for p in path.parts)
+            or private_or_snapshot(path.relative_to('knowledge'))
+            or any(p.startswith('.') for p in path.parts)
             or path.suffix.lower() != '.md'):
         raise ValueError('路径须为当前项目 knowledge/ 中的 Markdown 正文')
     full = root / path

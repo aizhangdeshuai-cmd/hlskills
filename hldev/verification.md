@@ -17,8 +17,8 @@
         - 本次重构涉及的函数/模块回归点
     - **交叉验证**：按 [hltest 的验收命令](../hltest/SKILL.md) 提供 `acceptance-plan.json`、产品交接记录中的 `plan_sha256` 与 `spec_sha256`、独立取得的候选完整 SHA 及运行报告，保留逐 TC 结果。计划发生变化时先核对产品修订。涉及服务端权限、取消或重试时，验证业务记录和写入次数。涉及多页面时，按访问顺序记录同一对象与每页结果。同角色跨页的运行记录填 `page_visits`。跨角色填 `role_visits`，逐次记录页面或实际接口、命令及该次身份、对象与结果。见[候选记录格式](../hltest/acceptance-reports.md)。
     - 执行全部用例(验收 + 代码层),验证一致性矩阵 §1 验收方法列(验收标准)全部通过
-    - **已启用知识库时沉淀到总测试库**:把验收用例(本期 hlpm 产出)+ 代码层用例(本步编写)+ 交叉追溯,合并写入 `knowledge/tests/{module}.md`(按 `hlkb` 第 9 类"总测试库"规范,模板 `hlkb/templates/code-tests.md`)。总库跨版本累计维护,标注引入版本(同 `knowledge/api/`、`knowledge/db/`)
-    - **候选运行记录。** 保留产品已签核的 `$VERSION_DIR/test-cases.md` 作为验收依据。启动测试时把用例实际采用的计划与规格摘要写入 JUnit 或人工执行报告。用稳定 TC 在总测试库关联代码测试及本期 QA 报告；跳过建库时在本期报告保留同样关联，结果和截图随实测提交存档。业务预期需调整时回产品段确认新修订。
+    - **已启用知识库时沉淀到总测试库**:把验收用例(本期 hlpm 产出)+ 代码层用例(本步编写)+ 交叉追溯,合并写入 `knowledge/test/cases/{module}.md`(按 `hlkb` 的长期模块用例规范,模板 `hlkb/templates/code-tests.md`)。总库跨版本累计维护,标注引入版本(同 `knowledge/api/`、`knowledge/db/`)
+    - **候选运行记录。** 保留产品已签核的 `$VERSION_DIR/test-cases.md` 作为验收依据。启动测试时把用例实际采用的计划与规格摘要写入 JUnit 或人工执行报告。启用知识库时，在模块用例中用稳定 TC 关联代码测试及本轮 `knowledge/test/reports/` 结论，原始截图、录像等按轮次保存在 `knowledge/test/evidence/`。跳过建库时在既有报告记录相同的 TC、结果和可取证据位置或制品号。业务预期需调整时回产品段确认新修订。
     - 测试代码本身放项目语言约定的测试目录(Java `src/test/`、Node `test/`、Go 同级、Python `tests/`),随代码 commit 不另计入文档交付物
     - **反模式禁止**:不得"照着实现写用例"——代码的缺陷不能被当成正确预期写进用例。预期以 PRD 验收标准为准,代码偏离 PRD 时改代码不改用例
 
@@ -58,15 +58,15 @@
      - [ ] `knowledge/state-machines/{entity}.md` 反映最新状态机(本版本新增/删除状态/转移)
      - [ ] `knowledge/enums/{enum}.md` 覆盖本版本所有新增/修改枚举值
      - [ ] `knowledge/error-codes/README.md` 含本版本所有新增/修改错误码
-     - [ ] `knowledge/dependencies/README.md` 与 `pom.xml` / `package.json` 一致
-     - [ ] `knowledge/env-vars/README.md` 含本版本所有新增/修改环境变量
-     - [ ] `knowledge/tests/{module}.md` 含本版本验收用例 + 代码层用例 + 交叉追溯(每个新增/修改的 Service/API 有测试点 + 对应 AC + 测试代码路径,无 ⚠️ 待补)
+     - [ ] `knowledge/architecture/` 的依赖说明与本次改动的项目清单一致，受影响的外部对接见 `knowledge/integrations/`
+     - [ ] `knowledge/ops/` 的运行配置说明 含本版本所有新增/修改环境变量
+     - [ ] `knowledge/test/cases/{module}.md` 含本版本验收用例 + 代码层用例 + 交叉追溯(每个新增/修改的 Service/API 有测试点 + 对应 AC + 测试代码路径,无 ⚠️ 待补)
      - [ ] `knowledge/pitfalls/` 含本版本修复 bug 的根因沉淀(如有 bug 修复;v32,hlbug 步骤 14 交付项)
-     - [ ] `knowledge/prd.md` 含本版本章节(如 v3 章节)
+     - [ ] `knowledge/doc/prd.md` 含本版本章节(如 v3 章节)
      - [ ] `knowledge/glossary.md` 收录本期新增或调整的业务术语
      - [ ] 本期执行过 hlpm 时，按实际包路径核对 `version.py retro` 所列复盘里的产品段信号。开发段信号在交付验证通过后由步骤 15.5 写入
-     - [ ] `knowledge/tests/` 含本版本章节
+     - [ ] `knowledge/test/reports/` 记录本轮验收结论，关联相应候选与证据
      - [ ] 本期交付遵循步骤 0 查到的适用项目与宿主规则
-   - 接口、表结构、业务规则和测试映射等事实发生变化时，对应知识条目与主文档随实现同次提交。矩阵中的实现 SHA、候选运行报告及截图在提交产生或验收执行后登记，可在同一 PR 的后续提交补入。交付时按步骤 4.5 核对实现提交与实测候选的关系；若随后修改代码或测试，按步骤 8 更新候选并复验。
+   - 接口、表结构、业务规则和测试映射等事实发生变化时，对应知识条目与主文档随实现同次提交。在提交产生或验收执行后，将矩阵中的实现 SHA、候选报告及可回查的证据引用登记到同一 PR。原始截图和录屏不推送到仓库。交付时按步骤 4.5 核对实现提交与实测候选的关系；若随后修改代码或测试，按步骤 8 更新候选并复验。
    - 已约定的交付项缺失时，返回步骤 4.5 补齐对应记录，再进入步骤 13。
    - **详细规则**: 详见 `hlkb` 技能 SKILL.md §同步触发表

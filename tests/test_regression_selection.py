@@ -50,6 +50,17 @@ class RegressionSelection(unittest.TestCase):
         self.assertEqual([r["id"] for r in result["selected"]], [self.row["id"]])
         self.assertEqual(result["uncatalogued"], ["knowledge/pitfalls/legacy.md", self.path + ":1"])
 
+    def test_navigation_index_does_not_create_a_phantom_pitfall(self):
+        index = self.doc.with_name("README.md")
+        index.write_text("# 踩坑记录、根因、修复及复验方法\n\n- [订单](order.md)\n")
+        self.assertEqual(self.select("--changed", "src/shared/a.py")["uncatalogued"], [])
+        index.write_text("# 订单问题\n保存时可能重复写入。")
+        self.assertEqual(self.select("--changed", "src/shared/a.py")["uncatalogued"], ["knowledge/pitfalls/README.md"])
+        index.write_text("# 订单问题\n" + self.marker())
+        selected = self.select("--changed", "src/shared/a.py")
+        self.assertEqual([row["id"] for row in selected["selected"]], [self.row["id"]])
+        self.assertEqual(selected["uncatalogued"], [])
+
     def test_malformed_registry_is_reported_even_for_unrelated_diff(self):
         for invalid in ("broken " + self.marker(), "<!-- hl-regression {", self.marker(id="bad"),
                         self.marker(mode="manual"), self.marker(scope="typo"),

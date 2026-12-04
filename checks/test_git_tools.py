@@ -1,6 +1,8 @@
 """Behavior checks for release notes, history windows and push previews."""
 import json
 import os
+import re
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
@@ -42,10 +44,11 @@ class GitToolChecks(unittest.TestCase):
     def verify_release(self, *options):
         sha = self.git("rev-parse", "HEAD")
         ci = self.base / "ci.json"
-        ci.write_text(json.dumps({"headSha": sha, "status": "completed", "conclusion": "success"}))
+        ci.write_text(json.dumps({"workflowName": "unit", "headSha": sha,
+                                  "status": "completed", "conclusion": "success"}))
         return self.run_command(sys.executable, "-B", ROOT / "hlrelease/verify-release.py",
                                 "--tag", "v2.0", "--commit", sha, "--ci", ci,
-                                "--version-file", "VERSION", *options)
+                                "--version-file", "VERSION", "--require-workflow", "unit", *options)
 
     def test_prepared_notes_check_target_body_against_previous_tag(self):
         self.commit("VERSION", "2.0\n")
@@ -96,6 +99,116 @@ class GitToolChecks(unittest.TestCase):
             self.assertIn(row, result.stdout)
         for name in ("before", "old-child", "after"):
             self.assertNotIn(f"| {name} |", result.stdout)
+
+    def test_shallow_boundary_cannot_count_snapshot_as_changed_files(self):
+        self.commit("inherited", "never changed again", "2024-06-01T00:00:00Z")
+        self.commit("middle", "boundary", "2024-06-02T00:00:00Z")
+        self.commit("leaf", "visible change", "2024-06-03T00:00:00Z")
+        shallow = self.base / "shallow"
+        self.git("clone", "-q", "--depth=2", self.repo.as_uri(), str(shallow))
+        command = [sys.executable, "-B", ROOT / "hllegacy/git_profile.py", "--root", shallow,
+                   "--since", "2024-06-01", "--until", "2024-06-03"]
+        output = self.run_command(*command, check=True).stdout
+        for row in ("1 个浅边界", "全部提交 | 2", "可核算的非合并提交 | 1", "文件改动次数 | 1", "| leaf | 1"):
+            self.assertIn(row, output)
+        self.assertNotIn("| inherited |", output)
+        self.assertNotIn("| middle |", output)
+        boundary_only = self.run_command(*command, "--ref", "HEAD~1", check=True).stdout
+        self.assertIn("改动规模未知", boundary_only)
+        self.assertNotIn("| 热点文件", boundary_only)
+
+    def test_documented_knowledge_stage_keeps_evidence_local_in_first_and_later_commits(self):
+        guide = (ROOT / "hlgit/SKILL.md").read_text()
+        command = shlex.split(re.search(r"`(git add -A -- knowledge/ [^`]+)`", guide)[1])
+        kb = self.repo / "apps/shop/knowledge"
+        raw = kb / "test/evidence"
+        raw.mkdir(parents=True)
+        (kb / ".gitignore").write_text("/test/evidence/\n")
+        old = kb / "old.md"
+        old.write_text("canonical note")
+        for populated in (False, True):
+            if populated:
+                (raw / "sample.txt").write_text("fixture")
+            result = subprocess.run(command, cwd=kb.parent, env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(set(self.git("diff", "--cached", "--name-only").splitlines()),
+                             {"apps/shop/knowledge/.gitignore", "apps/shop/knowledge/old.md"})
+        self.git("commit", "-qm", "initial book")
+        raw_file = raw / "sample.txt"
+        self.git("add", "-f", "--", str(raw_file))
+        self.git("commit", "-qm", "legacy tracked sample")
+        raw_file.write_text("local edit")
+        self.git("add", "-u", "--", str(raw_file))
+        staged = self.git("rev-parse", ":apps/shop/knowledge/test/evidence/sample.txt")
+        raw_file.write_text("another local edit")
+        old.rename(kb / "new.md")
+        result = subprocess.run(command, cwd=kb.parent, env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git("rev-parse", ":apps/shop/knowledge/test/evidence/sample.txt"), staged)
+        self.assertEqual(set(self.git("ls-files").splitlines()), {
+            "apps/shop/knowledge/.gitignore", "apps/shop/knowledge/new.md", "apps/shop/knowledge/test/evidence/sample.txt"})
+
+    def test_new_branch_preview_checks_every_projects_reachable_history(self):
+        self.git("remote", "add", "origin", str(self.base / "unused-remote"))
+        raw = Path("apps/shop/knowledge/test/evidence/r1/mock.txt")
+        (self.repo / raw.parent).mkdir(parents=True)
+        exposed = self.commit(raw, "fixture")
+        cmd = ("bash", ROOT / "push-to-github.sh", "topic")
+        current = self.run_command(*cmd, input="no\n")
+        self.assertNotEqual(current.returncode, 0)
+        self.assertIn(str(raw), current.stderr)
+        self.git("rm", "--", str(raw))
+        self.git("commit", "-qm", "remove local fixture")
+        cleaned = self.run_command(*cmd, input="no\n")
+        self.assertNotEqual(cleaned.returncode, 0)
+        self.assertIn(exposed, cleaned.stderr)
+
+    def test_publication_needs_a_verified_base_covering_shallow_history(self):
+        self.commit("seed", "original")
+        base = self.commit("change", "boundary")
+        candidate = self.commit("new", "new change")
+        shallow = self.base / "shallow"
+        self.git("clone", "-q", "--depth=2", self.repo.resolve().as_uri(), str(shallow))
+        check = [sys.executable, "-B", ROOT / "hlgit/publication.py", candidate]
+        def run(*args):
+            return subprocess.run([*check, *args], cwd=shallow, env=self.env, text=True, capture_output=True)
+        self.assertIn("浅克隆", run().stderr)
+        verified = run("--base", base)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertEqual(verified.stdout.strip(), "lease")
+
+    def test_push_rejects_raw_evidence_even_when_deleted_in_a_later_commit(self):
+        base = self.commit("initial", "project")
+        remote = self.base / "remote.git"
+        self.git("init", "--bare", "-q", str(remote))
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "topic")
+        evidence = "knowledge/test/evidence/capture.png"
+        (self.repo / evidence).parent.mkdir(parents=True)
+        exposed = self.commit(evidence, "raw capture")
+        cmd = ("bash", ROOT / "push-to-github.sh", "topic")
+        self.assertNotEqual(self.run_command(*cmd, input="yes\n").returncode, 0)
+        self.git("rm", "-q", evidence)
+        self.git("commit", "-qm", "remove capture")
+        result = self.run_command(*cmd, input="yes\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("knowledge/test/evidence/", result.stderr)
+        self.assertEqual(self.git("--git-dir", str(remote), "rev-parse", "refs/heads/topic"), base)
+
+        # If only the deletion is outgoing, allow the cleanup and its formal report.
+        self.git("push", "-q", "origin", f"{exposed}:refs/heads/topic")
+        report = "knowledge/test/reports/round-1.md"
+        (self.repo / report).parent.mkdir(parents=True)
+        clean = self.commit(report, "verification summary")
+        # A removed remote branch would receive the entire history, including the capture.
+        self.git("--git-dir", str(remote), "update-ref", "-d", "refs/heads/topic")
+        self.assertNotEqual(self.run_command(*cmd, input="yes\n").returncode, 0)
+        self.assertNotEqual(self.run_command("git", "--git-dir", str(remote), "show-ref",
+                                             "--verify", "refs/heads/topic").returncode, 0)
+        self.git("--git-dir", str(remote), "update-ref", "refs/heads/topic", exposed)
+        result = self.run_command(*cmd, input="yes\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git("--git-dir", str(remote), "rev-parse", "refs/heads/topic"), clean)
 
     def test_push_previews_both_branch_states_and_hides_transport_output(self):
         old = self.commit("initial", "contents")

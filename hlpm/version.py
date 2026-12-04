@@ -100,26 +100,33 @@ def resolve_version(project, versions, selector):
     return matches[0]
 
 
-def retro_records(project, versions):
+def retro_records(project, versions, selected=None):
+    release_dir = project / "knowledge/releases"
     retro_dir = project / "knowledge/retro"
-    if retro_dir.resolve() != retro_dir or (retro_dir.exists() and not retro_dir.is_dir()):
-        raise ValueError(f"需要项目内的实际复盘目录：{retro_dir}")
+    for base in (release_dir, retro_dir):
+        if base.resolve() != base or (base.exists() and not base.is_dir()):
+            raise ValueError(f"需要项目内的实际复盘目录：{base}")
     records = []
-    for directory in versions:
+    for directory in ([selected] if selected else versions):
         package = directory.relative_to(project)
-        path = retro_dir / package.with_suffix(".md")
-        if path.resolve() != path or (path.exists() and not path.is_file()):
-            raise ValueError(f"复盘文件须位于实际目录内：{path}")
+        current = release_dir / package.with_suffix(".md")
+        previous = retro_dir / package.with_suffix(".md")
+        for path in (current, previous):
+            if path.resolve() != path or (path.exists() and not path.is_file()):
+                raise ValueError(f"复盘文件须位于实际目录内：{path}")
+        if current.is_file() and previous.is_file():
+            raise ValueError(f"{package} 有两份复盘，请核实并保留唯一现行记录：{current}、{previous}")
+        path = previous if previous.is_file() else current
         records.append({"package": package.as_posix(), "state": state(directory),
                         "report": path.relative_to(project).as_posix(), "exists": path.is_file()})
     # Older reports used a version number alone. Never attach one to both packages.
     legacy = []
     for path in sorted(retro_dir.glob("v*.md")):
-        if not VERSION.fullmatch(path.stem):
+        if not VERSION.fullmatch(path.stem) or selected and path.stem != selected.name:
             continue
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"需要普通旧复盘文件：{path}")
-        candidates = [r["package"] for r in records if Path(r["package"]).name == path.stem]
+        candidates = [p.relative_to(project).as_posix() for p in versions if p.name == path.stem]
         legacy.append({"report": path.relative_to(project).as_posix(), "candidates": candidates})
     return {"packages": records, "legacy": legacy}
 
@@ -239,11 +246,8 @@ def main():
         print(resolve_version(project, versions, args.version))
         return
     if args.command == "retro":
-        result = retro_records(project, versions)
-        if args.version:
-            selected = resolve_version(project, versions, args.version).relative_to(project)
-            result["packages"] = [r for r in result["packages"] if r["package"] == selected.as_posix()]
-            result["legacy"] = [r for r in result["legacy"] if Path(r["report"]).stem == selected.name]
+        selected = resolve_version(project, versions, args.version) if args.version else None
+        result = retro_records(project, versions, selected)
         print(json.dumps(result, ensure_ascii=False))
         return
 

@@ -6,9 +6,11 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+from product_handoff_fixture import BALANCE, STATUS, write_package
+from test_enterprise_prd import example_document
+
 
 SKILL = Path(__file__).resolve().parents[1] / "hlpm"
-LEAVE_POOL = SKILL.parent / "deliverables/leave-pool/knowledge/doc"
 
 
 class ProductAcceptance(unittest.TestCase):
@@ -224,17 +226,13 @@ class ProductAcceptance(unittest.TestCase):
                 self.put("test-cases.md", cases.replace("写入零次", cell))
                 self.assertIn("TC-1", self.check(code=1))
 
-    @unittest.skipUnless(LEAVE_POOL.is_dir(), "需要本地 deliverables/leave-pool 样例包")
-    def test_leave_pool_first_handoff_rejects_wrong_post_submission_balance_or_missing_binding(self):
-        import shutil
-
-        sample = SKILL.parent / "deliverables/leave-pool/knowledge/doc/v2"
-        package = self.root / "leave-pool"
-        shutil.copytree(sample, package)
+    def test_first_handoff_rejects_wrong_post_submission_balance_or_missing_binding(self):
+        package = self.root / "booking"
+        write_package(package)
         args = ("check-handoff.py", package, "--ui", "yes", "--screenshots", "yes",
-                "--competitive", "no", "--page", "leave-pool.html", "--page", "manager.html")
+                "--competitive", "no", "--page", "reserve.html", "--page", "manager.html")
         approved = self.call(*args)
-        self.assertIn("关键预期：22 项", approved)
+        self.assertIn("关键预期：3 项", approved)
         note = (package / "handoff-self-check.md").read_text()
         for line in approved.splitlines():
             if line.startswith(("plan_sha256=", "spec_sha256=")):
@@ -242,7 +240,7 @@ class ProductAcceptance(unittest.TestCase):
 
         path = package / "test-cases.md"
         original = path.read_text()
-        balance = "[7 / 2 / 3](design/checks/TC-01.steps#L20-L22)"
+        balance = BALANCE
         for new, issue in ((balance.replace("7 / 2 / 3", "7 / 0 / 5"), "#frozen=2"),
                            ("7 / 2 / 3", "缺少"),
                            (balance.replace("TC-01.steps", "TC-03.steps"), "未登记")):
@@ -251,7 +249,7 @@ class ProductAcceptance(unittest.TestCase):
                 error = self.call(*args, code=1)
                 self.assertIn("TC-01", error)
                 self.assertIn(issue, error)
-        status = "[待审批](design/checks/TC-01.steps#L19)"
+        status = STATUS
         path.write_text(original.replace(status, "@@slot@@").replace(balance, status).replace("@@slot@@", balance))
         self.assertIn("顺序", self.call(*args, code=1))
 
@@ -418,7 +416,6 @@ class ProductAcceptance(unittest.TestCase):
         path.write_text(path.read_text().replace("## BL-3 空卡\n", ""))
         self.assertIn("1 张功能卡", self.call("handoff_trace.py", path))
 
-    @unittest.skipUnless(LEAVE_POOL.is_dir(), "需要本地 deliverables/leave-pool 样例包")
     def test_enterprise_opt_in_applies_to_prd_and_full_handoff(self):
         path = self.root / "prd.md"
         original = path.read_text()
@@ -426,10 +423,9 @@ class ProductAcceptance(unittest.TestCase):
         path.write_text("# 退款需求\n<!-- hlpm:enterprise -->\n" + original)
         self.assertIn("企业目录", self.call("handoff_trace.py", path, code=1))
         self.assertIn("企业目录", self.check(code=1))
-        # The former 17-chapter leave-pool draft has no numbered 1.1. Formal intake
+        # A 17-chapter legacy draft has no numbered 1.1. Formal intake
         # must now stop on that gap, even though the old chapter-only check passed.
-        old_enterprise = SKILL.parent / "deliverables/leave-pool/knowledge/doc/v3/prd.md"
-        path.write_text(old_enterprise.read_text(encoding="utf-8"), encoding="utf-8")
+        path.write_text("\n".join(line for line in example_document().splitlines() if not line.startswith("### 1.1 ")))
         self.assertIn("1.1", self.check(code=1))
         path.write_text(original + "\n<!-- hlpm:enterprise -->\n")
         self.check()

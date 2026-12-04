@@ -1,6 +1,6 @@
 # 第三方依赖模板
 
-> 复制本文件, 重命名为 `README.md` 放到 `knowledge/dependencies/`
+> 复制本文件, 保存为 `knowledge/architecture/dependencies.md`
 
 ## 依赖总览(按项目分类)
 
@@ -82,5 +82,5 @@
 ## 关联
 
 - API 接口: `knowledge/api/`
-- 环境变量: `knowledge/env-vars/`
+- 环境变量: `knowledge/ops/env-vars.md`
 - 技术栈概述：`{项目约束文件实际路径}` 的项目定位

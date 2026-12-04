@@ -120,6 +120,208 @@ class ProjectStartup(unittest.TestCase):
         self.init('agents', 'knowledge')
         self.assertEqual(self.agents.read_bytes(), '请用中文回答。\r\n'.encode())
         self.assertEqual(note.read_text(), '退款失败时保留原流水。\n')
+        self.assertIn('[api/README.md](api/README.md)', self.index.read_text())
+
+    def test_new_layout_survives_a_clone_and_excludes_only_local_evidence(self):
+        subprocess.run(['git', 'init', '-q', self.project], check=True)
+        self.knowledge.mkdir()
+        ignore = self.knowledge / '.gitignore'
+        ignore.write_bytes(b'old-cache/\r\n')
+        self.init('knowledge')
+        self.assertEqual(ignore.read_bytes(), b'old-cache/\r\n/test/evidence/\r\n')
+        expected = {'doc', 'standards', 'design', 'architecture', 'security', 'pitfalls', 'test',
+                    'api', 'db', 'enums', 'adr', 'state-machines', 'error-codes', 'events',
+                    'integrations', 'ops', 'releases'}
+        self.assertEqual({p.name for p in self.knowledge.iterdir() if p.is_dir()}, expected)
+        for name in ('doc/prd.md', 'doc/user/README.md', 'glossary.md', 'test/README.md',
+                     'test/standards/README.md', 'test/cases/README.md', 'test/reports/README.md'):
+            self.assertTrue((self.knowledge / name).is_file(), name)
+        self.assertFalse(any((self.knowledge / 'doc').glob('v*')))
+        for name in ('负责人', '现行版本'):
+            self.assertIn(name, self.index.read_text())
+        for link in re.findall(r'\]\(([^)]+)\)', self.index.read_text()):
+            self.assertTrue((self.knowledge / link).exists(), link)
+        raw = self.knowledge / 'test/evidence/capture.png'
+        raw.write_bytes(b'local evidence')
+        subprocess.run(['git', '-C', self.project, 'add', 'knowledge'], check=True)
+        tracked = subprocess.check_output(['git', '-C', self.project, 'ls-files'], text=True).splitlines()
+        self.assertIn('knowledge/test/reports/README.md', tracked)
+        self.assertNotIn('knowledge/test/evidence/capture.png', tracked)
+        self.assertFalse((self.project / '.gitignore').exists())
+        subprocess.run(['git', '-C', self.project, '-c', 'user.name=Test', '-c', 'user.email=t@example.org',
+                        'commit', '-qm', 'knowledge'], check=True)
+        clone = self.work / 'fresh'
+        subprocess.run(['git', 'clone', '-q', self.project, clone], check=True)
+        self.assertFalse((clone / 'knowledge/test/evidence/capture.png').exists())
+        self.assertEqual({p.name for p in (clone / 'knowledge').iterdir() if p.is_dir()}, expected)
+        checked = self.cli('--root', clone, 'check-project', '--no-tool-agents')
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertEqual(json.loads(checked.stdout)['knowledge']['evidence']['status'], 'ignored')
+        self.assertFalse((clone / 'knowledge/test/evidence').exists())
+        self.init('knowledge')
+        self.assertEqual(ignore.read_bytes().count(b'/test/evidence/'), 1)
+
+    def test_existing_current_package_is_relocated_without_altering_legacy_notes(self):
+        doc = self.knowledge / 'doc/v4/prd.md'
+        doc.parent.mkdir(parents=True)
+        doc.write_text('AC-040 已确认业务规则。\n')
+        legacy = self.knowledge / 'prd.md'
+        original = '# 需求总表\n旧的版本史。\n[当前交接包](doc/v4/prd.md)\n'
+        legacy.write_text(original)
+        self.init('knowledge')
+        self.assertEqual(legacy.read_text(), original)
+        new = self.knowledge / 'doc/prd.md'
+        self.assertIn('[当前交接包](v4/prd.md)', new.read_text())
+        self.assertIn('[历史需求索引](../prd.md)', new.read_text())
+        self.assertIn('已确认业务规则', self.cli('--root', self.project, 'search', 'AC-040', '--handoff').stdout)
+
+    def test_git_checks_effective_evidence_directory_and_lists_exposed_files_without_staging(self):
+        subprocess.run(['git', 'init', '-q', self.project], check=True)
+        self.knowledge.mkdir()
+        self.index.write_text('# 原有知识库\n')
+        def audit(command, *args, expected):
+            result = self.cli('--root', self.project, command, *args)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+            return json.loads(result.stdout)['knowledge']['evidence']
+        before = audit('check-project', expected=2)
+        self.assertFalse(before['ignored'])
+        self.assertEqual(list(self.knowledge.iterdir()), [self.index])
+        raw = self.knowledge / 'test/evidence/本地截图.png'
+        raw.parent.mkdir(parents=True)
+        raw.write_bytes(b'original')
+        override = self.knowledge / 'test/.gitignore'
+        rule = '!evidence/\nevidence/*\n!evidence/*.png\n'
+        override.write_text(rule)
+        for command in [('init-project', '--add', 'knowledge'), ('check-project',)]:
+            evidence = audit(*command, expected=2)
+            self.assertFalse(evidence['ignored'])
+            self.assertEqual(evidence['unignored'], ['knowledge/test/evidence/本地截图.png'])
+            self.assertEqual(override.read_text(), rule)
+        self.assertEqual(subprocess.check_output(['git', '-C', self.project, 'ls-files']), b'')
+        raw.unlink()
+        raw.parent.rmdir()
+        self.assertFalse(audit('check-project', expected=2)['ignored'])
+        override.unlink()
+        self.assertEqual(audit('check-project', expected=0)['status'], 'ignored')
+        self.assertFalse(raw.parent.exists())
+
+    def test_ignored_official_index_identifies_effective_rule_and_respects_tracked_files(self):
+        subprocess.run(['git', 'init', '-q', self.project], check=True)
+        ignore = self.project / '.gitignore'
+        ignore.write_text('reports/\n')
+        name = 'knowledge/test/reports/README.md'
+        result = self.cli('--root', self.project, 'init-project', '--add', 'knowledge')
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)['knowledge']['delivery']['ignored'],
+                         [{'path': name, 'rule': '.gitignore:1:reports/'}])
+        self.assertEqual(ignore.read_text(), 'reports/\n')
+        ignore.write_text('reports/\n!knowledge/test/reports/\n')
+        self.status('missing', 'present')
+        subprocess.run(['git', '-C', self.project, 'add', name], check=True)
+        ignore.write_text('reports/\n')
+        self.status('missing', 'present')
+        run = self.knowledge / 'test/reports/run-01'
+        run.mkdir()
+        (run / 'result.md').write_text('# 验收结论\n')
+        (run / 'manifest.json').write_text('{}\n')
+        (run / '.cache').mkdir()
+        (run / '.cache/temp.md').write_text('cache\n')
+        (self.knowledge / 'test/evidence/private.md').write_text('local only\n')
+        checked = self.cli('--root', self.project, 'check-project')
+        self.assertEqual(checked.returncode, 2, checked.stdout + checked.stderr)
+        conflicts = json.loads(checked.stdout)['knowledge']['delivery']['ignored']
+        self.assertEqual([row['path'] for row in conflicts],
+                         ['knowledge/test/reports/run-01/manifest.json', 'knowledge/test/reports/run-01/result.md'])
+
+    def test_existing_index_only_adds_missing_live_links_and_preserves_metadata_and_bytes(self):
+        self.knowledge.mkdir()
+        original = ('\ufeff# 团队知识索引\r\n\r\n| [接口](./api/#模块) | 王莹 | v6 |\r\n'
+                    '| [业务术语](<./glossary.md> "现行") | 张工 | v7 |\r\n'
+                    '[运行手册][运维入口]\r\n\r\n[运维入口]: ./ops/README.md\r\n'
+                    '<!-- [历史草案](design/README.md) -->\r\n'
+                    '`[示例链接](db/README.md)`').encode()
+        self.index.write_bytes(original)
+        self.status('missing', 'present')
+        self.assertEqual(self.index.read_bytes(), original)
+        self.init('knowledge')
+        result = self.index.read_bytes()
+        self.assertTrue(result.startswith(original))
+        appended = result[len(original):].decode()
+        self.assertNotIn('(api/README.md)', appended)
+        self.assertNotIn('(glossary.md)', appended)
+        self.assertNotIn('(ops/README.md)', appended)
+        self.assertIn('[design/README.md](design/README.md)', appended)
+        self.assertIn('[db/README.md](db/README.md)', appended)
+        self.assertNotIn('\n', appended.replace('\r\n', ''))
+        self.init('knowledge')
+        self.assertEqual(self.index.read_bytes(), result)
+
+    def test_blank_new_pointer_recovers_existing_legacy_selection(self):
+        package = self.project / 'docs/v5/prd.md'
+        package.parent.mkdir(parents=True)
+        package.write_text('AC-020 独立验证。\n')
+        canonical = self.knowledge / 'doc/prd.md'
+        canonical.parent.mkdir(parents=True)
+        canonical.write_bytes(b' \r\n')
+        legacy = self.knowledge / 'prd.md'
+        text = '# 需求历史\n[当前交接包](../docs/v5/prd.md)\n'
+        legacy.write_text(text)
+        self.init('knowledge')
+        self.assertIn('[当前交接包](../../docs/v5/prd.md)', canonical.read_text())
+        result = self.cli('--root', self.project, 'search', 'AC-020', '--handoff')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('独立验证', result.stdout)
+        self.assertEqual(legacy.read_text(), text)
+        canonical.write_text('# 本期需求以原评审记录为准。\n')
+        self.init('knowledge')
+        self.assertEqual(canonical.read_text(), '# 本期需求以原评审记录为准。\n')
+
+    def test_metadata_upgrade_keeps_existing_owner_and_version_and_covers_bare_links(self):
+        self.knowledge.mkdir()
+        old = ('# 导航\r\n\r\n- [接口](api/)\r\n'
+               '- [运维](ops/) 负责人：刘佳，现行版本：v2\r\n'
+               '| 负责人 | 分类 | 内容 | 现行版本 |\r\n|---|---|---|---|\r\n'
+               '| 事件组 | [事件](events/) | 举例见[安全](security/) | v3 |\r\n\r\n'
+               '| 分类 | 负责人 |\r\n|---|---|\r\n| [设计](design/) | 视觉组 |\r\n\r\n'
+               '| 分类 | 版本 |\r\n|---|---|\r\n| [数据库][db] | v8 |\r\n\r\n'
+               '[db]: db/README.md\r\n')
+        self.index.write_bytes(old.encode())
+        self.init('knowledge')
+        updated = self.index.read_bytes()
+        self.assertTrue(updated.startswith(old.encode()))
+        added = updated[len(old.encode()):].decode()
+        self.assertRegex(added, r'\| api/README\.md \|[^\r\n]+\| 待指定 \| 待确认 \|')
+        self.assertRegex(added, r'\| design/README\.md \|[^\r\n]+\| 视觉组 \| 待确认 \|')
+        self.assertRegex(added, r'\| db/README\.md \|[^\r\n]+\| 待指定 \| v8 \|')
+        self.assertNotIn('ops/README.md', added)
+        self.assertNotIn('events/README.md', added)
+        self.assertRegex(added, r'\| security/README\.md \|[^\r\n]+\| 待指定 \| 待确认 \|')
+        self.init('knowledge')
+        self.assertEqual(self.index.read_bytes(), updated)
+        self.assertEqual(self.cli('--root', self.project, 'check-sources').returncode, 0)
+
+    def test_existing_tracked_evidence_is_reported_without_changing_the_index(self):
+        subprocess.run(['git', 'init', '-q', self.project], check=True)
+        raw = self.knowledge / 'test/evidence/raw capture.png'
+        raw.parent.mkdir(parents=True)
+        raw.write_bytes(b'original raw evidence')
+        subprocess.run(['git', '-C', self.project, 'add', raw], check=True)
+        result = self.cli('--root', self.project, 'init-project', '--add', 'knowledge')
+        self.assertEqual(result.returncode, 2)
+        info = json.loads(result.stdout)['knowledge']['evidence']
+        self.assertEqual(info['tracked'], ['knowledge/test/evidence/raw capture.png'])
+        self.assertTrue(info['ignored'])
+        staged = subprocess.check_output(['git', '-C', self.project, 'show', ':knowledge/test/evidence/raw capture.png'])
+        self.assertEqual(staged, raw.read_bytes())
+
+    def test_conflicting_subdirectory_cannot_write_into_external_project(self):
+        outside = self.work / 'external'
+        outside.mkdir()
+        self.knowledge.mkdir()
+        (self.knowledge / 'test').symlink_to(outside, target_is_directory=True)
+        self.init('agents', 'knowledge', success=False)
+        self.assertFalse(self.agents.exists())
+        self.assertEqual(list(outside.iterdir()), [])
         self.assertFalse(self.index.exists())
 
     def test_handoff_snapshot_alone_leaves_long_term_knowledge_empty(self):
@@ -141,7 +343,8 @@ class ProjectStartup(unittest.TestCase):
         self.assertEqual(self.agents.read_text(), '手工补充的项目规则\n')
         self.index.write_text('人工维护的知识目录\n')
         self.init('knowledge', 'agents')
-        self.assertEqual(self.index.read_text(), '人工维护的知识目录\n')
+        self.assertTrue(self.index.read_text().startswith('人工维护的知识目录\n'))
+        self.assertIn('[glossary.md](glossary.md)', self.index.read_text())
         self.assertEqual(self.agents.read_text(), '手工补充的项目规则\n')
 
     def test_conflict_is_reported_before_new_files_are_written_then_can_be_retried(self):

@@ -10,11 +10,25 @@ from xml.etree import ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
-OVERVIEW = """| 交付物 | 自检状态 | 评审记录 | 证据或原因 |
-|---|---|---|---|
-| PRD | 通过 | 已审通过 | 已复核全部待审事项，记录 R1 |
-| 测试用例 | 通过 | 用户免审 | 产品负责人在 R2 确认免审 |
-| 设计稿 | 不适用 | 不适用 | 仅 CLI |
+CHECKLIST = """| 检查对象 | 状态 | 实际证据 |
+|---|---|---|
+| 1. PRD | 通过 | PRD §1 |
+| 3. 测试用例 | 通过 | TC-1 |
+| 4. 验收条件 | 通过 | AC-1 |
+| 5. 非功能 | 通过 | 收据查询延迟目标 |
+| 6. 一致性矩阵 | 通过 | AC-1 业务规则行 |
+| 6.5 代码实现追踪 | 通过 | AC-1 实现追踪行 |
+| 7. 版本一致性 | 通过 | 修订 R1 |
+"""
+OVERVIEW = CHECKLIST + """
+| 交付物 | 自检状态 | 评审记录 | 实际参与者 | 评审方式 | 记录位置 | 证据或原因 |
+|---|---|---|---|---|---|---|
+| PRD | 通过 | 已审通过 | 开发与测试 | 同版会审 | [会审纪要](review.md) | |
+| 测试用例 | 通过 | 用户免审 | | | | 产品负责人在 R2 确认免审 |
+| 设计稿 | 不适用 | 不适用 | | | | 仅 CLI |
+| 非功能需求 | 通过 | | | | | 收据查询延迟目标 |
+| 一致性矩阵 | 通过 | | | | | AC-1 业务规则行 |
+| 自检报告 | 通过 | | | | | 修订 R1 |
 """
 
 
@@ -31,6 +45,7 @@ class HandoffEvidence(unittest.TestCase):
         }))
         self.review = self.folder / "handoff-self-check.md"
         self.review.write_text(OVERVIEW)
+        (self.folder / "review.md").write_text("# 会审结论\nR1，开发与测试会审收据查询规则，通过。")
         self.nfr = self.folder / "non-functional-requirements.md"
         self.nfr.write_text("收据查询 P95 延迟须低于 300 毫秒。")
         (self.folder / "prd.md").write_text("""## §1 BL-1 收据
@@ -85,6 +100,54 @@ class HandoffEvidence(unittest.TestCase):
             with self.subTest(review=review):
                 self.assertEqual(self.handoff(strict=False).returncode, 0)
                 self.assertNotEqual(self.handoff().returncode, 0)
+
+    def test_strict_handoff_requires_applicable_checks_and_traceable_review(self):
+        for fragment, reason in (("6.5 代码实现追踪", "缺少自检项"), ("| 自检报告 |", "总览缺少适用项"), ("AC-1 实现追踪行", "缺少自检证据"),
+                                 ("开发与测试", "实际参与者"), ("同版会审", "评审方式"),
+                                 ("[会审纪要](review.md)", "记录位置")):
+            with self.subTest(fragment=fragment):
+                self.review.write_text(OVERVIEW.replace(fragment, ""))
+                self.assertIn(reason, self.handoff().stderr)
+                self.assertEqual(self.handoff(strict=False).returncode, 0)
+        for locator in ("missing-review.md", "missing-review.txt#part", "review.md#不存在",
+                        "[记录](review.md#不存在)", "[记录](missing.md)", "见记录", "已评审"):
+            with self.subTest(locator=locator):
+                self.review.write_text(OVERVIEW.replace("[会审纪要](review.md)", locator))
+                self.assertIn("记录位置", self.handoff().stderr)
+        for locator in ("QA-371", "R1", "https://example.org/reviews/24", "review.md",
+                        "review.md#会审结论", "[记录](review.md#会审结论)"):
+            with self.subTest(locator=locator):
+                self.review.write_text(OVERVIEW.replace("[会审纪要](review.md)", locator))
+                self.assertEqual(self.handoff().returncode, 0)
+        self.review.write_text(OVERVIEW.replace("5. 非功能 | 通过", "5. 非功能 | 不适用")
+                               .replace("非功能需求 | 通过", "非功能需求 | 不适用")
+                               .replace("收据查询延迟目标", "本次纯文案修订，性能目标沿用原版"))
+        self.assertEqual(self.handoff().returncode, 0)
+        self.review.write_text(self.review.read_text().replace("本次纯文案修订，性能目标沿用原版", ""))
+        self.assertIn("不适用原因", self.handoff().stderr)
+
+    def test_duplicate_plan_fields_block_freeze_handoff_and_candidate_scoring(self):
+        original = self.plan.read_text()
+        manifest = self.folder / "manifest.json"
+        manifest.write_text('{"scope":"receipt","reports":[]}')
+        for field in ("scenarios", "pages", "acs"):
+            with self.subTest(field=field):
+                source = original.replace(f'"{field}":', f'"{field}": [], "{field}":', 1)
+                self.plan.write_text(source)
+                digest = hashlib.sha256(self.plan.read_bytes()).hexdigest()
+                for script, args, code in (
+                    ("hlpm/acceptance_plan.py", ["freeze-sources", self.plan], 1),
+                    ("hlpm/check-handoff.py", [self.folder, "--ui", "no", "--screenshots", "no",
+                                               "--competitive", "no"], 1),
+                    ("hltest/qa-score.py", [manifest, "--candidate", "a" * 40, "--plan", self.plan,
+                                            "--plan-sha256", digest], 2),
+                ):
+                    run = self.cli(script, *args)
+                    self.assertEqual(run.returncode, code, run.stdout + run.stderr)
+                    self.assertIn("重复字段", run.stderr)
+                    self.assertIn(field, run.stderr)
+                    self.assertIn(self.plan.name, run.stderr)
+                    self.assertFalse(self.plan.with_name("acceptance-sources.sha256").exists())
 
     def test_real_api_and_json_allowed_and_unfilled_nfr_template_rejected(self):
         self.nfr.write_text('GET /orders/{order_id} 的 P95 限值由 {"p95_ms":300} 给出。')

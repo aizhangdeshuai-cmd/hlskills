@@ -28,16 +28,16 @@
 
 ## 交付文档清单（开发段补充）
 
-开发段在产品段 8 类交付物(5 必出 + 3 条件出)基础上，补充以下 6 类，编号与 `hlpm/path-conventions.md` §3.2 对齐。下表列出使用知识库时的默认路径，步骤 10 同时更新跨版本总测试库 `knowledge/tests/{module}.md`。跳过建库时在既有交付位置或本版包保存适用文档，交接列出实际路径及测试证据。
+开发段在产品段 8 类交付物(5 必出 + 3 条件出)基础上，补充以下 6 类，编号与 `hlpm/path-conventions.md` §3.2 对齐。下表列出使用知识库时的默认路径，步骤 10 同时更新跨版本总测试库 `knowledge/test/cases/{module}.md`。跳过建库时在既有交付位置或本版包保存适用文档，交接列出实际路径及测试证据。
 
 | # | 文档 | 路径 | 负责 Agent | 步骤 |
 |---|------|------|-----------|------|
-| 9 | 技术设计文档 | `knowledge/tech-design.md` | `architect`(内容)→ `executor`(落盘) | 3 |
+| 9 | 技术设计文档 | `$VERSION_DIR/tech-design.md` | `architect`(内容)→ `executor`(落盘) | 3 |
 | 10 | 架构决策记录 | `knowledge/adr/*.md` | `architect`(内容)→ `executor`(落盘) | 3 |
-| 11 | 用户操作手册 | `knowledge/user/manual.md` | `writer` | 13 |
-| 12 | 帮助文档 | `knowledge/user/help.md` | `writer` | 13 |
+| 11 | 用户操作手册 | `knowledge/doc/user/manual.md` | `writer` | 13 |
+| 12 | 帮助文档 | `knowledge/doc/user/help.md` | `writer` | 13 |
 | 13 | 变更日志 | `CHANGELOG.md` | `executor` | 13 |
-| 14 | 回滚方案 | `knowledge/rollback.md` | `architect`(内容)→ `executor`(落盘) | 13 |
+| 14 | 回滚方案 | `knowledge/ops/rollback.md` | `architect`(内容)→ `executor`(落盘) | 13 |
 
 > 注:`architect` / `planner` 等只读或路径受限 agent 仅负责**内容生成**,文件落盘统一由 `executor` 执行(参照 hlpm 对 `analyst` 的"生成内容→主 agent 写入"模式)。`CHANGELOG.md` 在仓库根,不在 `planner` 的 `docs/plans` / `docs/drafts` 输出范围内,故由 `executor` 落盘。
 

@@ -115,6 +115,11 @@ def select(documents, changed):
             if matches:
                 selected.append({**row, "source": path, "line": number, "matched_paths": matches})
         if not catalogued:
+            if path == (PITFALLS / "README.md").as_posix() and all(
+                re.fullmatch(r"(?:#{1,2} +.*|(?:[-*] +)?\[[^\]]+\]\([^)]+\))?", line.strip())
+                for line in content.splitlines()
+            ):
+                continue
             uncatalogued.append(path)
         else:
             uncatalogued.extend(f"{path}:{line}" for line in sections if line not in catalogued)

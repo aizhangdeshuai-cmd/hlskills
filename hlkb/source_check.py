@@ -21,8 +21,13 @@ SECTION = r'[ \t]+§[^\n]+'
 CITATION = re.compile(r'(?P<file>' + FILE + r')(?:(?P<location>' + LOCATION + r')|' + SECTION + r')?')
 ALIAS = r'[a-zA-Z][a-zA-Z0-9_-]*//'
 NAMED = re.compile(r'(?P<name>' + ALIAS + r'[\w./ -]+)(?::(?P<line>\d+)(?:#(?P<symbol>[\w.$-]+))?)?')
+DEFINITION = re.compile(r' {0,3}\[(?!\^)([^\[\]\n]+)\]:[ \t]*(.*)')
+DESTINATION = re.compile(r"""(?:<([^>\n]+)>|([^\s<>]+))(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*""")
+LINK = (r'(?<!\\)(?P<image>!?)\[(?P<caption>[^\[\]\n]*)\]'
+        r'(?:\(\s*(?:<(?P<angle>[^>\n]+)>|(?P<link>[^()\s]+))(?:\s+"[^"\n]*")?\s*\)'
+        r'|\[(?P<ref>[^\]\n]*)\])?')
 TOKEN = re.compile(
-    r'\[[^\]\n]*\]\(\s*(?:<(?P<angle>[^>\n]+)>|(?P<link>[^()\s]+))(?:\s+"[^"\n]*")?\s*\)'
+    LINK +
     r'|(?:https?://|\w+://|mailto:|//)\S+'
     r'|(?:' + LABEL + r'|(?<![\w/:]))(?P<named>' + ALIAS + r'[\w./-]+(?::\d+(?:#[\w.$-]+)?)?)'
     r'|(?P<label>' + LABEL + r')?(?P<ticks>`+)(?P<code>[^`]+?)(?P=ticks)(?P<after>[ \t]+L\d+(?:-L?\d+)?)?'
@@ -88,10 +93,62 @@ def visible_lines(numbered_lines):
             yield number, prose
 
 
-def references(project, article, line):
-    for token in TOKEN.finditer(line):
-        link = token['angle'] or token['link']
-        if link:
+class ReferenceDefinitions(NamedTuple):
+    targets: dict
+    lines: set
+
+
+def reference_definitions(visible_rows):
+    targets, lines = {}, set()
+    pending = None
+    for number, line in visible_rows:
+        text = line.rstrip('\r\n')
+        definition = DEFINITION.fullmatch(text)
+        if definition:
+            label, destination = definition.groups()
+            first = number
+            if not destination.strip():
+                pending = (label, first)
+                continue
+        elif pending and number == pending[1] + 1:
+            label, first = pending
+            destination = text.lstrip(' ')
+        else:
+            pending = None
+            continue
+        pending = None
+        match = DESTINATION.fullmatch(destination)
+        if match:
+            targets.setdefault(' '.join(label.split()).casefold(), match[1] or match[2])
+            lines.update((first, number))
+    return ReferenceDefinitions(targets, lines)
+
+
+def citation_tokens(line, definitions):
+    """Consume brackets as Markdown links only when their reference is defined."""
+    position = 0
+    while token := TOKEN.search(line, position):
+        position = token.end()
+        target = token['angle'] or token['link']
+        if target is None and token['caption'] is not None:
+            label = token['ref'] or token['caption']
+            target = definitions.targets.get(' '.join(label.split()).casefold())
+            if target is None:
+                # Plain brackets may contain a source citation or precede a real link.
+                position = token.start('caption')
+                continue
+        yield token, target
+
+
+def markdown_links(line, definitions, *, images=True):
+    for token, target in citation_tokens(line, definitions):
+        if target is not None and (images or not token['image']):
+            yield target
+
+
+def references(project, article, line, definitions):
+    for token, link in citation_tokens(line, definitions):
+        if link is not None:
             if link.startswith(('#', '/', '?')) or SCHEME.match(link):
                 continue
             target, _, fragment = link.partition('#')
@@ -137,13 +194,15 @@ def source_issue(project, path, lines, changes, counts):
     return change
 
 
-def issues_for_lines(project, article, numbered_lines, *, changes=None, counts=None, sources=None,
+def issues_for_lines(project, article, numbered_lines, *, definitions, changes=None, counts=None, sources=None,
                      evidence_lengths=None):
     """Yield (article line number, original citation, reason) for visible local references."""
     counts = {} if counts is None else counts
     evidence_lengths = {} if evidence_lengths is None else evidence_lengths
     for number, line in visible_lines(numbered_lines):
-        for reference, path, lines in references(project, article, line):
+        if number in definitions.lines:
+            continue
+        for reference, path, lines in references(project, article, line, definitions):
             try:
                 if isinstance(path, NamedEvidence):
                     if sources is None:
@@ -205,7 +264,10 @@ def check_sources(project, files, since=None, overrides=()):
     for article, _ in sorted(files):
         articles += 1
         with article.open(encoding='utf-8-sig') as stream:
+            definitions = reference_definitions(visible_lines(enumerate(stream, 1)))
+            stream.seek(0)
             for number, reference, reason in issues_for_lines(project, article, enumerate(stream, 1),
+                                                              definitions=definitions,
                                                               changes=changes, counts=counts, sources=sources,
                                                               evidence_lengths=evidence_lengths):
                 print(f'{article.relative_to(project).as_posix()}:{number} {reference} — {reason}')

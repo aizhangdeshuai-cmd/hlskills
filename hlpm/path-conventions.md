@@ -6,13 +6,7 @@ description: >-
 
 # 交付文档完整目录规范
 
-> 属于 `hlskills` 技能系统的**中央规范文档**。
-> 被以下 3 个文件共同引用：
-> - 主入口 `SKILL.md`（通用规则：文件输出路径）
-> - `hlpm/SKILL.md`（完整交接的 8 类产物。仅交 PRD 或原型时按选定终点使用相应路径）
-> - `hldev/SKILL.md`（开发段 6 项补充交付物）
->
-> **目的**：解决"路径规范散落 3 个文件 + 不完整（5 个问题）"的现状，作为单一可信源（single source of truth）。
+产品、开发、测试和知识库技能共用此规范。启用知识库的项目按第二节查找资料。单版包继续沿用本节的发现、接收与复验流程。
 
 ---
 
@@ -20,7 +14,7 @@ description: >-
 
 ### 0.1 发现版本
 
-从目标项目根运行随技能分发的 [version.py](version.py)。`HLPM_DIR` 指向本次加载的 hlpm 目录。`list` 只读扫描`knowledge/doc/` 与 `docs/` 两个根 的 `vN` 子目录，N 是从 1 起的整数。输出 JSON 的 `versions` 按数值排序，每项有 `version`、相对于项目的 `path` 和 `state`；`next` 是默认输出到 `knowledge/doc/` 时的建议路径。
+从目标项目根运行随技能分发的 [version.py](version.py)。`HLPM_DIR` 指向本次加载的 hlpm 目录。`list` 只读扫描 `knowledge/doc/` 和 `docs/` 下的 `vN` 子目录，N 是从 1 起的整数。输出 JSON 的 `versions` 按数值排序，每项有 `version`、相对于项目的 `path` 和 `state`；`next` 是默认输出到 `knowledge/doc/` 时的建议路径。
 
 ```sh
 python3 "$HLPM_DIR/version.py" list .
@@ -41,7 +35,7 @@ VERSION_DIR=$(python3 "$HLPM_DIR/version.py" resolve . docs/v7) || exit 1
 
 跳过建库时，将本期复盘写到所选包的 `$VERSION_DIR/retro.md`（或已约定的位置），产品与开发依次更新同一份记录。交接时给出实际路径。
 
-使用知识库时，从项目根运行 `python3 "$HLPM_DIR/version.py" retro . "$VERSION_DIR"`。输出 `packages[0].package` 是包相对项目的路径，`report` 是该包唯一的复盘位置。例如 `docs/v7` 写到 `knowledge/retro/docs/v7.md`，`knowledge/doc/v7` 写到 `knowledge/retro/knowledge/doc/v7.md`。创建父目录后在报告首部登记实际包路径，各阶段按同一包和章节更新。阶段结论关联本次修订、验证日期，开发完成时记录候选 SHA 与完成日期。
+使用知识库时，从项目根运行 `python3 "$HLPM_DIR/version.py" retro . "$VERSION_DIR"`。输出 `packages[0].package` 是包相对项目的路径，`report` 是该包唯一的复盘位置。新库在 `knowledge/releases/` 按包相对路径保存，例如 `docs/v7` 对应 `knowledge/releases/docs/v7.md`，`knowledge/doc/v7` 对应 `knowledge/releases/knowledge/doc/v7.md`。已有按包路径存放的 `knowledge/retro/` 记录在原处续写，同一包在两处都有记录时先核对现行原件。版本包内保留到所用报告的链接。创建父目录后在报告首部登记实际包路径，各阶段按同一包和章节更新。阶段结论关联本次修订、验证日期，开发完成时记录候选 SHA 与完成日期。
 
 早期的 `knowledge/retro/v7.md` 保存在原处。命令在 `legacy` 中列出旧文件及其可能对应的包。首次续办时依据旧记录中的包路径、交接记录或提交确认归属，再把该包已有的阶段结果和旧文件引用记入对应 `report`。同号旧文件归属不明或混有多包时，只采用能确认来源的部分，其余列入待核。统计按 `package` 去重，产品和开发的同包记录算一期。
 
@@ -66,53 +60,7 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 
 ### 0.4 完整目录结构（含版本目录）
 
-```
-{项目根目录}/
-├── knowledge/                              # 生成文档根(v29 起;原 docs/)
-│   ├── doc/                                # 版本快照区(hlpm 管,不属 hlkb 13 类总库)
-│   │   ├── v1/                                 # 版本 1
-│   │   │   ├── prd.md
-│   │   │   ├── acceptance-criteria.md          # 测试阶段生成的验收分册
-│   │   │   ├── data-requirements.md            # 产品阶段选交数据需求时
-│   │   │   ├── interface-requirements.md       # 产品阶段选交接口需求时
-│   │   │   ├── test-cases.md
-│   │   │   ├── non-functional-requirements.md
-│   │   │   ├── consistency-matrix.md          # §1 按 AC 引用验证方法
-│   │   │   ├── acceptance-plan.json            # 已确认来源、AC 和必测 TC，供交接与候选测试读取
-│   │   │   ├── acceptance-sources.sha256       # 需求澄清时冻结的来源清单摘要
-│   │   │   ├── handoff-self-check.md
-│   │   │   ├── design/
-│   │   │   │   ├── *.html
-│   │   │   │   ├── bl-marker.css                   # bl-marker 钉点资产(v23 起随设计稿复制)
-│   │   │   │   └── bl-marker.js                    # bl-marker 钉点资产(v23 起随设计稿复制)
-│   │   │   ├── analysis/
-│   │   │   │   └── competitive-analysis.md
-│   │   │   └── .dev-accepted                   # 当前状态示例；其余状态见 §0.3
-│   │   └── v2/                                 # 版本 2（独立）
-│   │       └── ... （同 v1 结构）
-│   ├── design/                             # 全局设计规范（与版本无关）
-│   │   ├── spec.md
-│   │   ├── SKILL.md
-│   │   └── *.md
-│   ├── adr/                                # 全局 ADR（与版本无关;与 hlkb 总库 adr/ 自然合并）
-│   │   └── NNNN-slug.md
-│   ├── user/                               # 全局用户文档
-│   │   ├── manual.md
-│   │   └── help.md
-│   ├── tech-design.md                      # 全局技术设计（开发段输出,与最新版本对齐）
-│   ├── rollback.md                         # 全局回滚方案
-│   ├── qa/                                 # 全局测试报告
-│   │   └── *.md
-│   ├── prd.md                              # hlkb 总 PRD(跨版本累计,hlpm 步骤 12 追加)
-│   ├── glossary.md                         # hlkb 术语表(通用语言,hlpm 步骤 1 梳理)
-│   ├── api/ db/ state-machines/ enums/ error-codes/ dependencies/ env-vars/ tests/ pitfalls/ retro/   # hlkb 各类总库
-│   └── README.md                           # hlkb 知识库总目录
-├── CHANGELOG.md                            # 根目录（业界惯例）
-├── DESIGN.md                               # 根目录（跨目录兜底）
-└── .hl/memory/                             # 项目记忆（AI 跨会话工作记忆,隐藏）
-    ├── project.md
-    └── ...
-```
+完整知识库见下文第二节。每个版本包按交付终点使用同版文件。完整产品交接包含 PRD、用例快照、非功能需求、一致性矩阵、自检和验收计划及其来源摘要。涉及设计、竞品或选交分册时，在包内增加相应原件及引用。开发技术方案与其依据的同版 PRD 共用目录。
 
 ### 0.5 与"文档深度 ≤ 4 层"规则的关系
 
@@ -122,7 +70,7 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 - 新路径(v29 起)：`knowledge/doc/v1/prd.md`（深度 3,**符合 ≤ 4 限制**）
 - 设计稿：`knowledge/doc/v1/design/order-detail.html`（深度 4,**符合 ≤ 4 限制**）
 
-如果未来版本目录嵌套（如 `knowledge/doc/v1/release-a/`），需要重新审视深度限制。
+测试证据按轮次及工具原有结构存放，复盘按包路径区分同号版本。这两类目录保留可复算的相对引用。
 
 ---
 
@@ -138,11 +86,10 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 
 | 规则 | 说明 | 唯一例外 |
 |------|------|---------|
-| 文件名 | **小写 + 短横线**（kebab-case） | `CHANGELOG.md`（业界惯例大写） |
-| 文件数 | **单数**（不是 `matrixs` / `caseses`） | 无 |
-| 路径深度 | **≤ 4 层**（如 `knowledge/doc/v1/design/order-detail.html`;v29 起快照区多一层,由 ≤ 3 放宽） | 设计稿 `components/` / `flows/` 子目录为历史例外 |
-| 文件后缀 | `.md`（文档） / `.html`（设计稿） | 无 |
-| 目录名 | **小写 + 复数**（如 `knowledge/design/` / `knowledge/adr/`） | 版本快照区 `knowledge/doc/`(单数,固定名) |
+| 文件名 | 新文档优先用小写和短横线 | 索引、已有模板、工具产物及项目约定沿用原名 |
+| 路径深度 | 普通交付文档保持在 4 层以内 | 原型组件、测试证据和按包归档的复盘见 §0.5 |
+| 文件后缀 | 依据实际内容选用 Markdown、HTML 或 JSON 等 | 截图、录屏和原生报告保留原格式 |
+| 目录名 | 知识库分类沿用第二节固定名称 | 已有项目路径见 §0.2.1 |
 
 ### 1.3 特殊根目录文件（不在 `knowledge/` 下）
 
@@ -150,44 +97,50 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 |------|------|------|
 | `CHANGELOG.md` | 项目根目录 | 业界惯例（GitHub / npm / Cargo 等放根目录） |
 | `DESIGN.md` | 项目根目录 | 6a.1 步骤的跨目录兜底（项目级而非文档级） |
-| `knowledge/` | 项目根目录 | hlskills 生成文档根(v29 起):含 hlpm 版本快照区 `doc/vN/` + 全局文档(design/adr/user/qa/tech-design.md/rollback.md) + hlkb 项目总文件库(13 类跨版本累计:PRD/术语表/接口/数据库/ADR/状态机/枚举/错误码/依赖/环境变量/总测试库/踩坑记录/版本复盘)。放根目录可见,与 src/ 同 commit |
+| `knowledge/` | 项目根目录 | 新知识库目录见第二节。可入库文档随代码提交，原始测试证据本地保存。 |
 | `.hl/memory/` | 项目根目录 | hlskills 体系约定的 AI 跨会话工作记忆目录(hlmemory 维护)。点开头隐藏,因属工具内部状态非正式交付 |
 
 ---
 
 ## 二、完整目录结构
 
+新库采用以下默认结构。分类入口列出项目已采用的内容，具体方案、用例、报告和交接材料按本期实际工作生成。
+
+```text
+knowledge/
+├── README.md                 # 全库目录，含分类入口、负责人和现行版本
+├── glossary.md               # 业务术语、别名和代码名称
+├── doc/
+│   ├── prd.md                # 跨版本需求索引，单独一行指向当前交接包
+│   ├── user/                 # 用户手册和操作说明
+│   └── vN/                   # 第 N 版方案、PRD、原型、用例和交接材料
+├── standards/                # 开发规范和项目示例
+├── design/                   # 项目设计规范
+├── architecture/             # 系统边界、模块、依赖和数据流
+├── security/                 # 访问控制、敏感数据和审计
+├── pitfalls/                 # 踩坑记录、根因和复验
+├── test/                     # 测试资料统一入口
+│   ├── standards/            # 测试规范、准入和退出条件
+│   ├── cases/                # 按模块长期维护的全部测试用例及其自动化位置
+│   ├── reports/              # 每轮测试报告与验收结论
+│   └── evidence/             # 截图、录屏等原始证据，本地留存，不推送到仓库
+├── api/                      # 接口契约
+├── db/                       # 数据库与迁移
+├── enums/                    # 枚举和取值
+├── adr/                      # 架构决策
+├── state-machines/           # 状态与转换
+├── error-codes/              # 错误码及处理
+├── events/                   # 业务及系统事件
+├── integrations/             # 外部系统集成
+├── ops/                      # 环境、配置、运行及回滚
+└── releases/                 # 版本变化、兼容、已知问题及该版复盘
 ```
-{项目根目录}/
-├── knowledge/                               # 生成文档根(v29 起;原 docs/)
-│   ├── doc/                                 # 版本快照区(hlpm 版本目录,详见 §零)
-│   │   └── vN/                              # 单版本快照:prd.md / test-cases.md / consistency-matrix.md / handoff-self-check.md / design/ / analysis/
-│   ├── tech-design.md                       # 开发段：技术设计(全局,与最新版本对齐)
-│   ├── rollback.md                          # 开发段：回滚方案(全局)
-│   ├── design/                              # 全局设计规范(与版本无关)
-│   │   ├── spec.md                          # 项目设计规范（6a.1 优先查找 #1）
-│   │   ├── SKILL.md                         # 项目设计规范（6a.1 优先查找 #2）
-│   │   └── *.md                             # 其他设计规范文档（6a.1 兜底 #3）
-│   ├── adr/                                 # 架构决策记录(与 hlkb 总库 adr/ 合并)
-│   │   └── NNNN-slug.md                     # 开发段：单个 ADR（编号 + 短横线描述）
-│   ├── user/                                # 用户文档
-│   │   ├── manual.md                        # 开发段：用户操作手册
-│   │   └── help.md                          # 开发段：帮助文档
-│   ├── qa/                                  # 测试报告（来自主入口规范）
-│   │   └── *.md                             # 测试报告、健康评分、审计报告
-│   ├── prd.md                               # hlkb 总 PRD(跨版本累计)
-│   ├── glossary.md                          # hlkb 术语表
-│   ├── api/ db/ state-machines/ enums/ error-codes/ dependencies/ env-vars/ tests/ pitfalls/ retro/   # hlkb 各类总库
-│   └── README.md                            # hlkb 知识库总目录
-├── CHANGELOG.md                             # 开发段：变更日志（根目录特例）
-├── DESIGN.md                                # 项目设计规范（6a.1 跨目录兜底 #4）
-└── .hl/memory/                              # 项目记忆（来自 hlmemory 技能,AI 工作记忆,隐藏）
-    ├── project.md                           # 项目概述
-    ├── techstack.md                         # 技术栈
-    ├── architecture.md                      # 架构
-    ├── conventions.md                       # 约定
-    └── working.md                           # 工作记忆
-```
+
+`knowledge/doc/prd.md` 以稳定需求 ID 关联版本，当前版本写作 `[当前交接包](v2/prd.md)`。继续项目根下的 `docs/v2/` 时，链接为 `[当前交接包](../../docs/v2/prd.md)`。旧库仅有 `knowledge/prd.md` 时，沿用该文件相对链接 `doc/v2/prd.md` 或 `../docs/v2/prd.md`。历史版本保留普通链接。
+
+同版包内的 `tech-design.md`、`prd.md`、`design/`、`test-cases.md` 和交接清单互相引用。长期用例在 `test/cases/` 以 TC、模块、引入版本关联本版快照；每轮结论在 `test/reports/` 记录候选 SHA、通过和未测项，以及证据的轮次、位置或制品号。原型 HTML 及运行所需字体、图标和交互配方属于设计源文件。原始截图、录屏及带帧的采集目录完整留在 `test/evidence/<轮次>/`，交接提供获准的制品位置和已有摘要。换工作区时按记录恢复原件、保持目录关系，再执行交接或评分命令；必需原件缺失时记录待补。
+
+已有 `knowledge/tests/`、`knowledge/qa/`、`knowledge/user/` 等历史资料可在新入口关联，已验收包继续使用其实际位置、报告和摘要。历史全局技术方案按其适用版本注明来源，新的技术方案随本版交付。
 
 ---
 
@@ -200,7 +153,7 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 | 1 | 竞品分析报告（选择竞品范围时） | `{version_dir}/analysis/competitive-analysis.md` | `analyst` 核证，主代理形成建议并写入 | 需求澄清步骤 2；PRD 步骤 4 写入同版目录 |
 | 2 | PRD 及已选产品分册 | `{version_dir}/prd.md` 和 08、09 已选文件 | `analyst` 生成 → 写入文件 | 4 |
 | 3 | 设计稿 | `{version_dir}/design/<相对页面路径>.html` | `designer` | 6b |
-| 4 | 设计稿截图 | 与 HTML 同目录的 `screenshot-<文件主名>.png` | `designer` 优先用开发工具自带浏览器 | [6b.5](design-stage.md#6b5-截图与回填) |
+| 4 | 设计稿截图 | `knowledge/test/evidence/<轮次>/<页面父目录>/screenshot-<文件主名>.png` | `designer` 优先用开发工具自带浏览器 | [6b.5](design-stage.md#6b5-截图与回填) |
 | 5 | 验收标准与用例快照 | `{version_dir}/acceptance-criteria.md`（分册版）、`{version_dir}/test-cases.md` | `test-engineer`（产品验收用例） | 8 |
 | 6 | 非功能需求 | `{version_dir}/non-functional-requirements.md` | `analyst` 生成 → 写入文件 | 4 起草、10 交接复核 |
 | 7 | 一致性矩阵（关联验收编号与验证方法） | `{version_dir}/consistency-matrix.md` | `analyst` 生成 + `verifier` 验证 | 9.5 |
@@ -208,20 +161,20 @@ python3 "$HLPM_DIR/version.py" mark "$VERSION_DIR" accept
 
 一致性矩阵的机器可读附件是同目录的 `acceptance-plan.json` 和来源摘要 `acceptance-sources.sha256`。自检报告保存本次交接输出的 `plan_sha256`（验收计划）与 `spec_sha256`（PRD 及其已选分册、用例和非功能需求）。涉及 UI 时，交接同包的 `design/interaction-check.md` 及其引用的实际运行证据。[交接格式](handoff-package.md)
 
-每个适用页面保留一张默认态截图。例：`design/components/cart.html` 对应 `design/components/screenshot-cart.png`，`design/orders.diff.html` 对应 `design/screenshot-orders.diff.png`。旧包将截图集中在 design/ 时，仅在文件主名全包唯一时可以匹配。附加状态图按验收条款补充。
+每个约定提供截图的页面在本轮证据目录按 `design/` 的相对层级保存，例如 `components/cart.html` 对应 `components/screenshot-cart.png`，`orders.diff.html` 对应 `screenshot-orders.diff.png`。在验收计划登记项目相对的 `evidence_dir`。旧包未登记该字段时从 `design/` 读取，同名页面唯一时也支持旧版集中截图。
 
 ### 3.2 开发段交付物（6 项，hldev 步骤 13 验收）
 
 | # | 文档 | 路径 | 负责 Agent | 步骤 |
 |---|------|------|-----------|------|
-| 9 | 技术设计文档 | `knowledge/tech-design.md` | `architect` | 3 |
+| 9 | 技术设计文档 | `{version_dir}/tech-design.md` | `architect` | 3 |
 | 10 | 架构决策记录 | `knowledge/adr/NNNN-<slug>.md` | `architect` | 3 |
-| 11 | 用户操作手册 | `knowledge/user/manual.md` | `writer` | 13 |
-| 12 | 帮助文档 | `knowledge/user/help.md` | `writer` | 13 |
+| 11 | 用户操作手册 | `knowledge/doc/user/manual.md` | `writer` | 13 |
+| 12 | 帮助文档 | `knowledge/doc/user/help.md` | `writer` | 13 |
 | 13 | 变更日志 | `CHANGELOG.md`（根目录） | `executor` | 13 |
-| 14 | 回滚方案 | `knowledge/rollback.md` | `architect` | 13 |
+| 14 | 回滚方案 | `knowledge/ops/rollback.md` | `architect` | 13 |
 
-开发段步骤 10 另行更新跨版本的总测试库 `knowledge/tests/{module}.md`，其内容按 hlkb 的总测试库规范验收。
+开发段步骤 10 另行更新跨版本的总测试库 `knowledge/test/cases/{module}.md`，其内容按 hlkb 的总测试库规范验收。
 
 ### 3.3 项目记忆（1 项，可选，由 hlmemory 技能管理）
 
@@ -252,12 +205,12 @@ knowledge/doc/{ver}/design/login.html
 
 ### 4.2 设计规范文件查找优先级（6a.1 步骤）
 
-按以下顺序查找项目设计规范，**找到第一个即用**：
+按以下顺序回读实际内容。采用第一份对本项目生效、给出已确认视觉或交互要求的规范。只有分类标题、导航或占位文字时继续下一项，索引指向有效规范时跟随其链接。
 
 ```
 1. knowledge/design/spec.md       ← 主规范
 2. knowledge/design/SKILL.md      ← 次规范
-3. knowledge/design/ 下任意 .md    ← 兜底
+3. knowledge/design/ 内含适用设计要求的条目
 4. 项目根目录 DESIGN.md            ← 跨目录兜底
 5. hlkb 搜索 hllegacy:ui          ← 已归档在其他知识条目中的前端规范章节，回读适用范围与核验状态
 ```

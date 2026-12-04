@@ -33,14 +33,14 @@ python3 "$BROWSER_TOOLS_DIR/browse.py" about:blank 'expect-clean'
 ```sh
 python3 "$BROWSER_TOOLS_DIR/browse.py" "knowledge/doc/v1/design/order.html" \
   'snapshot' 'fill #search 待处理' 'click #apply' 'expect-visible-text #status 已筛选' \
-  'snapshot -D' 'snapshot -a -o knowledge/qa/filter-evidence.png' 'expect-clean'
+  'snapshot -D' 'snapshot -a -o knowledge/test/evidence/filter-evidence.png' 'expect-clean'
 ```
 
-设计稿交接时，按产品段清单为每个适用页面生成指定名称的截图。若验收计划约定 `screenshot_viewports`，使用对应 CSS 视口并执行 `screenshot --viewport PATH`：
+设计稿交接时，在验收计划的 `evidence_dir` 下按页面层级保存截图。以下示例使用 `v1-design` 这一轮，并按计划中的 CSS 视口采集。
 
 ```sh
 python3 "$BROWSER_TOOLS_DIR/browse.py" "knowledge/doc/v1/design/order.html" \
-  'viewport 1024 768' 'visible main' 'screenshot --viewport knowledge/doc/v1/design/screenshot-order.png'
+  'viewport 1024 768' 'visible main' 'screenshot --viewport knowledge/test/evidence/v1-design/screenshot-order.png'
 ```
 
 需要边看结果边决定下一步时，仅传目标，在同一终端逐行输入下表的命令；每条完成后输出结果，EOF 结束会话。批量调用也可用标准输入传入同样的多行步骤。选择器使用 Playwright locator 语法，含空格的参数在步骤内使用引号，例如 `'click "text=Save draft"'`。断言、导航或命令失败时返回非零，后续步骤不会执行。

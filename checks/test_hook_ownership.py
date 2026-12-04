@@ -108,20 +108,193 @@ class HookOwnership(unittest.TestCase):
         event = {"tool_input": {"command": "git commit -am x"}}
         self.assertIn("api:src/api/order.py", self.call("sh", "-c", command, payload=event, code=2).stderr)
 
-    def test_missing_jq_fails_post_hook_loudly(self):
+    def test_canonical_cases_sync_new_projects_and_legacy_cases_still_work(self):
+        route = "src/api/query.ts"
+        code_test = "src/orders/query.test.ts"
+        for preset in ("default", "java", "ehr"):
+            with self.subTest(preset=preset):
+                self.call(sys.executable, ROOT / "hlkb-hooks/configure.py", "--preset", preset)
+                hooks = json.loads(self.settings.read_text())["hooks"]
+                post = hooks["PostToolUse"][-1]["hooks"][0]["command"]
+                pre = hooks["PreToolUse"][-1]["hooks"][0]["command"]
+                event = {"tool_input": {"command": "git commit -m cases"}}
+                edit = {"tool_input": {"file_path": code_test}}
+                hint = self.call("sh", "-c", post, payload=edit).stdout
+                self.assertIn("knowledge/test/cases/", hint)
+                for directory in ("knowledge/test/cases", "knowledge/tests"):
+                    self.call("git", "read-tree", "--empty")
+                    self.stage(route, code_test, directory + "/orders.md")
+                    self.call("sh", "-c", pre, payload=event)
+
+    def test_test_sources_use_cases_even_in_api_and_model_directories(self):
+        paths = ("src/models/order.test.ts", "tests/test_orders.py", "src/api/order.spec.ts")
+        model = "src/models/order.ts"
+        event = {"tool_input": {"command": "git commit -m orders"}}
+        for preset in ("default", "java", "ehr"):
+            with self.subTest(preset=preset):
+                self.call(sys.executable, ROOT / "hlkb-hooks/configure.py", "--preset", preset)
+                hooks = json.loads(self.settings.read_text())["hooks"]
+                post = hooks["PostToolUse"][-1]["hooks"][0]["command"]
+                pre = hooks["PreToolUse"][-1]["hooks"][0]["command"]
+                self.call("git", "read-tree", "--empty")
+                self.stage(*paths, model)
+                missing = self.call("sh", "-c", pre, payload=event, code=2).stderr
+                for path in paths:
+                    self.assertIn("test:" + path, missing)
+                    edited = self.call("sh", "-c", post, payload={"tool_input": {"file_path": path}})
+                    self.assertIn("knowledge/test/cases/", edited.stdout)
+                self.stage("knowledge/test/cases/orders.md")
+                missing = self.call("sh", "-c", pre, payload=event, code=2).stderr
+                self.assertIn("db:" + model, missing)
+                self.assertNotIn("test:", missing)
+                self.stage("knowledge/db/orders.md")
+                self.call("sh", "-c", pre, payload=event)
+                self.call("git", "read-tree", "--empty")
+                self.stage("src/api/orders.spec.yaml", "knowledge/api/orders.md")
+                self.call("sh", "-c", pre, payload=event)
+
+    def test_custom_preset_preserves_existing_overlap_precedence(self):
+        custom = json.loads((ROOT / "hlkb-hooks/presets.json").read_text())["default"]
+        config = self.project / "custom.json"
+        config.write_text(json.dumps(custom))
+        self.call(sys.executable, ROOT / "hlkb-hooks/configure.py", "--preset", config)
+        pre = json.loads(self.settings.read_text())["hooks"]["PreToolUse"][-1]["hooks"][0]["command"]
+        self.stage("src/models/order.test.ts", "knowledge/db/orders.md")
+        self.call("sh", "-c", pre, payload={"tool_input": {"command": "git commit -m orders"}})
+
+    def test_raw_evidence_is_local_even_when_tracked_or_pre_staged(self):
         self.call(sys.executable, ROOT / "hlkb-hooks/configure.py")
-        command = json.loads(self.settings.read_text())["hooks"]["PostToolUse"][-1]["hooks"][0]["command"]
-        event = {"tool_input": {"file_path": "src/api/order.py"}}
-        result = subprocess.run(["/bin/sh", "-c", command], cwd=self.project,
-                                input=json.dumps(event), text=True, capture_output=True,
-                                env={**os.environ, "PATH": "/nonexistent"})
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("jq 不可用", result.stderr)
+        pre = json.loads(self.settings.read_text())["hooks"]["PreToolUse"][-1]["hooks"][0]["command"]
+        local = "knowledge/test/evidence/round one/payload.txt"
+        self.stage(local)
+        for command in ("git commit -qm one", "git commit --no-verify", "git commit -m '[skip-kb-sync]'"):
+            self.assertIn(local, self.call("sh", "-c", pre, payload={"tool_input": {"command": command}}, code=2).stderr)
+        self.assertEqual(self.call("git", "diff", "--cached", "--name-only").stdout.strip(), local)
+        self.stage("knowledge/test/reports/r1.md")
+        selected = "git commit --only -- knowledge/test/reports/r1.md"
+        self.call("sh", "-c", pre, payload={"tool_input": {"command": selected}})
+        self.assertIn(local, self.call("sh", "-c", pre, code=2,
+                      payload={"tool_input": {"command": selected.replace("--only", "--include")}}).stderr)
+        self.call("git", "-c", "user.name=Test", "-c", "user.email=t@example.org", "commit", "-qm", "old project")
+        self.stage("knowledge/test/reports/r2.md")
+        (self.project / local).write_text("working evidence")
+        self.call("sh", "-c", pre, payload={"tool_input": {"command": "git commit -m report"}})
+        for command in ("git commit -am update", "git commit -m '--' -a", f"git commit -- '{local}'"):
+            self.assertIn(local, self.call("sh", "-c", pre, payload={"tool_input": {"command": command}}, code=2).stderr)
+        self.assertEqual((self.project / local).read_text(), "working evidence")
+        self.assertEqual(self.call("git", "diff", "--cached", "--name-only").stdout.strip(), "knowledge/test/reports/r2.md")
+
+    def test_evidence_cleanup_checks_the_candidate_and_keeps_original_file_and_index(self):
+        self.call(sys.executable, ROOT / "hlkb-hooks/configure.py")
+        pre = json.loads(self.settings.read_text())["hooks"]["PreToolUse"][-1]["hooks"][0]["command"]
+        raw = "knowledge/test/evidence/log.txt"
+        original = self.project / raw
+        def check(statement, expected):
+            before = self.call("git", "ls-files", "-s").stdout
+            result = self.call("sh", "-c", pre, payload={"tool_input": {"command": statement}}, code=expected)
+            self.assertEqual(self.call("git", "ls-files", "-s").stdout, before)
+            if expected:
+                self.assertIn(raw, result.stderr)
+        self.stage(raw)
+        self.call("git", "-c", "user.name=Test", "-c", "user.email=t@example.org", "commit", "-qm", "legacy")
+        self.call("git", "rm", "--cached", "--", raw)
+        original.write_text("changed private content after removal\n")
+        oid = self.call("git", "hash-object", raw).stdout.strip()
+        check("git commit -m stop-tracking", 0)
+        check("git commit -am stop-tracking", 0)
+        # Git --only explicitly selects the HEAD path from disk and would put the changed bytes back.
+        check("git commit --only -- " + raw, 2)
+        self.call("git", "cat-file", "-e", oid, code=1)
+        self.call("git", "-c", "user.name=Test", "-c", "user.email=t@example.org", "commit", "-qm", "authorized removal")
+        self.assertEqual(original.read_text(), "changed private content after removal\n")
+        # A newly staged blob is present in an ordinary commit even when its worktree file is gone.
+        self.call("git", "add", raw)
+        original.unlink()
+        self.stage("knowledge/test/reports/r.md")
+        check("git commit -m report", 2)
+        check("git commit -am report", 0)
+        check("git commit --include -- knowledge/test/reports/r.md", 2)
+        check("git commit --only -- knowledge/test/reports/r.md", 0)
+
+    def test_scope_rejects_implicit_parent_and_enforces_explicit_nested_project(self):
+        component = self.project / "components/nested"
+        component.mkdir(parents=True)
+        (component / "package.json").write_text("{}")
+        other = self.project / "src/api/other.ts"
+        other.parent.mkdir(parents=True)
+        other.write_text("other")
+        self.call("git", "add", "--", str(other))
+        hook = ("bash", ROOT / "hlkb-hooks/install.sh")
+        perm = (sys.executable, ROOT / "hl-permission/permissions.py")
+        for cmd in (hook, perm):
+            result = subprocess.run(cmd, cwd=component, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(str(component), result.stderr)
+            self.assertIn(str(self.project), result.stderr)
+            self.assertFalse(self.settings.exists())
+            self.call(*cmd, "--root", component)
+        settings = json.loads((component / ".claude/settings.local.json").read_text())
+        self.assertEqual(settings["permissions"]["allow"], [
+            f"Edit(/{component}/**)", f"Read(/{component}/**)"])
+        pre = settings["hooks"]["PreToolUse"][-1]["hooks"][0]["command"]
+        event = {"tool_input": {"command": "git commit -m sample"}}
+        self.call("sh", "-c", pre, payload=event)
+        route = "components/nested/apps/service/routes/list.ts"
+        self.stage(route)
+        self.assertIn("apps/service/routes/list.ts", self.call("sh", "-c", pre, payload=event, code=2).stderr)
+        self.stage("components/nested/knowledge/api/list.md")
+        self.call("sh", "-c", pre, payload=event)
+        self.call(*perm, "--root", component, "--off")
+        self.call(*hook, "--root", component, "--uninstall")
+        self.assertFalse(self.settings.exists())
+
+    def test_home_git_root_requires_explicit_project_even_without_markers(self):
+        child = self.project / "Documents/tool"
+        child.mkdir(parents=True)
+        for cmd in (("bash", ROOT / "hlkb-hooks/install.sh", "--dry-run"),
+                    (sys.executable, ROOT / "hl-permission/permissions.py")):
+            run = subprocess.run(cmd, cwd=child, env={**os.environ, "HOME": str(self.project)},
+                                 capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn("--root", run.stderr)
+        self.assertFalse(self.settings.exists())
+        self.assertFalse((self.project / ".hlskills").exists())
+
+    def test_monorepo_route_has_same_scope_after_an_unrelated_file_is_staged(self):
+        self.call(sys.executable, ROOT / "hlkb-hooks/configure.py")
+        hooks = json.loads(self.settings.read_text())["hooks"]
+        pre = hooks["PreToolUse"][-1]["hooks"][0]["command"]
+        post = hooks["PostToolUse"][-1]["hooks"][0]["command"]
+        route = "apps/v4/server/routes/init.get.ts"
+        event = {"tool_input": {"command": "git commit -m sample"}}
+        edited = {"tool_input": {"file_path": str(self.project / route)}}
+        context = json.loads(self.call("sh", "-c", post, payload=edited).stdout)["hookSpecificOutput"]
+        self.assertEqual(context["hookEventName"], "PostToolUse")
+        self.assertIn("api", context["additionalContext"])
+        excluded = "vendor/server/routes/test.ts"
+        self.stage(excluded)
+        self.call("sh", "-c", pre, payload=event)
+        self.assertEqual(self.call("sh", "-c", post, payload={"tool_input": {"file_path": excluded}}).stdout, "")
+        self.stage(route)
+        for extra in (None, "src/entry.ts"):
+            if extra:
+                self.stage(extra)
+            blocked = self.call("sh", "-c", pre, payload=event, code=2)
+            self.assertIn(route, blocked.stderr)
+            self.assertNotIn(excluded, blocked.stderr)
+        self.stage("knowledge/api/routes.md")
+        self.call("sh", "-c", pre, payload=event)
 
     def test_defensive_hook_example_accepts_and_blocks_harmless_event_text(self):
         guide = (ROOT / "hlhooks/SKILL.md").read_text()
         template = guide.split("## 完整模板", 1)[1]
         settings = json.loads(re.search(r"```json\n(.*?)\n```", template, re.S)[1])
+        for event, index, payload in (("PreToolUse", 2, {"tool_input": {"command": "git commit -m sample"}}),
+                                      ("PostToolUse", 0, {"tool_response": {"stderr": "Error: unavailable"}})):
+            cmd = settings["hooks"][event][index]["hooks"][0]["command"]
+            context = json.loads(self.call("sh", "-c", cmd, payload=payload).stdout)["hookSpecificOutput"]
+            self.assertEqual(context["hookEventName"], event)
+            self.assertTrue(context["additionalContext"])
         guard = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         validation = guide.split("## 验证 hooks 是否生效", 1)[1]
         probes = re.findall(r"^\| `([^`]+)` \|", validation, re.M)

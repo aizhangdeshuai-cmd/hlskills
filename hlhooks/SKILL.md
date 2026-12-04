@@ -55,7 +55,7 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
 
 ## 推荐配置
 
-按事件从下面的完整模板选取所需处理器，合并到已有设置。命令从标准输入读取 JSON，需要安装 `jq`。
+按事件从下面的完整模板选取所需处理器，合并到已有设置。需要让 Claude 在下一轮读取提醒时，输出对应事件名及 `hookSpecificOutput.additionalContext`。见[Claude Code hook 协议](https://code.claude.com/docs/en/hooks#add-context-for-claude)。命令从标准输入读取 JSON，需要安装 `jq`。
 
 | 用途 | 事件与匹配器 | 判断与结果 |
 |---|---|---|
@@ -93,7 +93,7 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.command' | grep -qE '^git commit' && { echo '⚠️ 提交前请确认:1. 测试通过? 2. 代码审查通过? 3. 提交信息符合规范?'; exit 0; } || exit 0"
+            "command": "jq -c 'if (.tool_input.command | startswith(\"git commit\")) then {hookSpecificOutput: {hookEventName: \"PreToolUse\", additionalContext: \"提交前请核对测试、审查、提交信息和暂存范围；knowledge/test/evidence/ 原始证据留在本地。\"}} else empty end'"
           }
         ]
       }
@@ -104,7 +104,7 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_response' | grep -q 'error\\|Error\\|fatal\\|FATAL\\|permission denied' && echo '⚠️ 输出中发现错误关键词' || exit 0"
+            "command": "jq -c 'if (.tool_response | tostring | test(\"error|fatal|permission denied\"; \"i\")) then {hookSpecificOutput: {hookEventName: \"PostToolUse\", additionalContext: \"输出中出现错误关键词，请核对实际退出状态。\"}} else empty end'"
           }
         ]
       }
@@ -121,7 +121,7 @@ description: Claude Code hooks 配置模板，提供推荐的安全/质量/自�
 |------|---------|-----------|
 | `hlpm` | 提交前检查 | 提示 |
 | `hlbug` | 修复提交前检查 | 提示 |
-| `hlrefactor` | 每次模块变更后跑全量测试 | 提示(用户手动跑) |
+| `hlrefactor` | 按改动范围复跑相关回归，项目有全量要求时运行全套 | 提示(用户手动跑) |
 | `hltest` | PostToolUse 验证测试输出 | 提示 |
 | `hlgit` | Bash 拦截 force push main | **阻断** |
 | `hldb` | Bash 拦截 DROP TABLE/DATABASE | **阻断** |

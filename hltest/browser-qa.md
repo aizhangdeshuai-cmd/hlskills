@@ -6,6 +6,8 @@
 
 按产品约定的尺寸执行用例。需要手机、平板、桌面三种截图而现有工具无法采齐时，可用本库的 `responsive` 采集 375×812、768×1024、1280×720 三个视口。检查遮挡、溢出、截断、Tab 次序、关闭弹窗后的焦点、错误提示播报，以及产品适用的触控目标尺寸和间距例外。缺陷附上对应视口、操作和实测反馈。[备用浏览器命令](../browser_tools/README.md#操作与断言) · [WCAG 2.5.8 与项目设计标准](../hla11y/SKILL.md#设计阶段)
 
+遇到单选组时按[键盘测试清单](../hla11y/SKILL.md#测试阶段)核对组内操作。记录按方向键后的焦点和选中值，再执行下一个按键，以便定位只移动焦点的情况。
+
 ## 正式 CI 和重试
 
 使用 Playwright Test 支持 JUnit `includeRetries` 的版本。以下配置用于正式候选验收。并发、超时按项目环境设置，测试数据和账号应能隔离。首轮失败保留截图，首次重试留追踪，按需保留失败录像。临时用 `--repeat-each=10` 可诊断不稳定项。
@@ -16,7 +18,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   retries: 2,
   failOnFlakyTests: true,
-  reporter: [['list'], ['junit', { outputFile: 'outputs/e2e.xml', includeRetries: true }]],
+  outputDir: process.env.QA_BROWSER_ARTIFACTS,
+  reporter: [['list'], ['junit', { outputFile: process.env.QA_JUNIT || 'outputs/e2e.xml', includeRetries: true }]],
   use: { screenshot: 'only-on-failure', trace: 'on-first-retry', video: 'retain-on-failure' },
 });
 ```
@@ -47,17 +50,22 @@ test('TC-01 空表导出', { annotation: [
 });
 ```
 
-在候选的干净检出跑项目正式全量命令，把生成的 `outputs/e2e.xml` 纳入本次执行清单。以下 CI 示例以项目根为工作目录，`BASE` 为可解析的目标分支提交，`QA_DIR` 为本次运行目录。先核对[历史回归范围](regression.md)，再运行项目套件和验收。失败时也归档原始 JUnit、退出码、追踪和验收输出。补测时同一候选下保留原失败，正式放行需要修复后的一次完整运行。
+在候选的干净检出跑项目正式全量命令，把本轮原始 JUnit 纳入执行清单。以下示例用于启用知识库的项目，CI 以项目根为工作目录，`BASE` 为可解析的目标分支提交，`QA_DIR` 为本次结论目录（新库用 `knowledge/test/reports/<轮次>/`）。含图、录像或追踪的测试产物使用 `knowledge/test/evidence/<轮次>/`，在 CI 中可保留为受控制品，交接给出可取位置。先核对[历史回归范围](regression.md)，再运行项目套件和验收。失败时也归档原始 JUnit、退出码、追踪和验收输出。补测时同一候选下保留原失败，正式放行需要修复后的一次完整运行。
 
 ```sh
-mkdir -p "$QA_DIR"
+# RUN_ID 是本次项目/CI 运行的唯一标识；补测使用新轮次。
+QA_DIR="$PWD/knowledge/test/reports/${RUN_ID:?}"
+EVIDENCE_DIR="$PWD/knowledge/test/evidence/$RUN_ID"
+export QA_JUNIT="$EVIDENCE_DIR/e2e.xml"
+export QA_BROWSER_ARTIFACTS="$EVIDENCE_DIR/playwright"
+mkdir -p "$QA_DIR" "$EVIDENCE_DIR"
 python3 "$HLTEST_DIR/regression.py" --root . --base "$BASE" --candidate "$CANDIDATE" \
   --plan "$VERSION_DIR/acceptance-plan.json" > "$QA_DIR/regression-selection.json" || exit $?
-rm -f outputs/e2e.xml
+test ! -e "$QA_JUNIT" || exit 2
 runner_status=0
 npx playwright test || runner_status=$?
 printf '%s\n' "$runner_status" > "$QA_DIR/playwright.exit"
-python3 - "$VERSION_DIR/acceptance-plan.json" "$QA_DIR/run.json" outputs/e2e.xml <<'PY' || exit $?
+python3 - "$VERSION_DIR/acceptance-plan.json" "$QA_DIR/run.json" "$QA_JUNIT" <<'PY' || exit $?
 import json
 import os
 import sys

@@ -19,14 +19,15 @@
 
 若已确认特定角色、部分页面或多个视口，在对应的 `prototype_ui` 来源补 `"prototype_views":[{"role":"employee","page":"employee.html","viewport":[375,812]}]`。每项都要有该角色、页面和视口的视觉 TC；手机和桌面分别列项。冻结原始要求时一并冻结这份清单。沿用仅有 `prototype_ui: true` 的单端计划时，原有场景与基线可直接复用。
 
-以下示例的路径均从本次版本目录起算。`BROWSER_TOOLS_DIR` 指向本库的 browser_tools 目录。
+以下示例从实际版本包运行，`PROJECT` 为项目绝对路径。在正式交接计划顶层登记 `"evidence_dir":"knowledge/test/evidence/v1-design"`，轮次换为实际值。`BROWSER_TOOLS_DIR` 指向本库的 browser_tools 目录。
 
 ```sh
+EVIDENCE_DIR="$PROJECT/knowledge/test/evidence/v1-design"
 cd "$VERSION_DIR"
 python3 "$BROWSER_TOOLS_DIR/reference_check.py" capture design/checks/TC-01.recipe.json \
-  design/appointment.html design/checks/TC-01.approved --prototype
+  design/appointment.html "$EVIDENCE_DIR/TC-01.approved" --prototype
 python3 "$BROWSER_TOOLS_DIR/reference_check.py" coverage design/checks/TC-01.recipe.json \
-  design/checks/TC-01.approved/observation.json
+  "$EVIDENCE_DIR/TC-01.approved/observation.json"
 ```
 
 `coverage` 离线校验采集报告、契约和各检查点截图，列出该视口下每个状态约定的文字、焦点、样式、布局或整屏像素对照。在已有自检的设计行分别写明采集范围、约定的对照维度、确认记录和候选结果。例如“桌面弹窗已采集，约定位置、圆角与焦点。业务待审，候选待测。”手机布局若也在还原范围，引用对应视口的契约及证据。仅需验证操作的状态沿用业务用例。
@@ -38,7 +39,7 @@ python3 "$BROWSER_TOOLS_DIR/reference_check.py" coverage design/checks/TC-01.rec
   "prototype_match": {
     "origin": "<确认人、日期及可回查的决定位置>",
     "recipe": "design/checks/TC-01.recipe.json",
-    "baseline": "design/checks/TC-01.approved/observation.json",
+    "baseline": "knowledge/test/evidence/v1-design/TC-01.approved/observation.json",
     "sha256": "<采集输出的 SHA-256>"
   }
 }
@@ -48,12 +49,12 @@ python3 "$BROWSER_TOOLS_DIR/reference_check.py" coverage design/checks/TC-01.rec
 
 ## 开发和 QA 如何比对
 
-按相同的业务数据与视口打开原型和候选。先还原页面结构、组件状态和样式，使用真实服务替换模拟数据。两边的 DOM 或框架可以不同，逻辑元素名可通过 `--selectors` 映射到候选的控件。将 `CANDIDATE_TARGET` 设为实际受测页面，`CANDIDATE` 取自该检出或部署，`APPROVED_SHA256` 取自交接场景。
+按相同的业务数据与视口打开原型和候选。先还原页面结构、组件状态和样式，使用真实服务替换模拟数据。两边的 DOM 或框架可以不同，逻辑元素名可通过 `--selectors` 映射到候选的控件。令 `CANDIDATE_EVIDENCE` 指向本次候选的 `knowledge/test/evidence/<轮次>/`；保留原始观察与其帧目录的相对关系。将 `CANDIDATE_TARGET` 设为实际受测页面，`CANDIDATE` 取自该检出或部署，`APPROVED_SHA256` 取自交接场景。
 
 ```sh
 python3 "$BROWSER_TOOLS_DIR/reference_check.py" compare design/checks/TC-01.recipe.json \
-  "$CANDIDATE_TARGET" "$QA_DIR/TC-01-prototype" \
-  --baseline design/checks/TC-01.approved/observation.json \
+  "$CANDIDATE_TARGET" "$CANDIDATE_EVIDENCE/TC-01-prototype" \
+  --baseline "$EVIDENCE_DIR/TC-01.approved/observation.json" \
   --baseline-sha256 "$APPROVED_SHA256" --revision "$CANDIDATE"
 ```
 

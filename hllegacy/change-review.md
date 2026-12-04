@@ -60,15 +60,15 @@ P3 优先处理用户点名的业务动作。声称“最高频”要从固定�
 | 预期结果 | 明确输入对应的业务断言，例如下载的文件名、列顺序和行数。 |
 | 复跑结果 | 按 `复跑结果：通过｜执行者｜实际业务结果或运行记录` 记录。失败或缺条件写“失败”或“未执行”及原因，保留待验证状态。 |
 
-用 `python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" example 'knowledge/README.md#贯穿示例'` 核对单个示例的字段和复跑状态，替换为实际章节。命令由接手者核实后执行，校验器只读文档。
+用 `python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" example 'knowledge/architecture/handbook.md#贯穿示例'` 核对单个示例的字段和复跑状态，替换为实际章节。命令由接手者核实后执行，校验器只读文档。
 
 **G2。** 规则须区分已批准要求、工具或测试强制、观察到的惯例。抽一条可执行规则回读三个不同正例并核查涉及的新代码。记录实查数量，实例不足或没有本次改动时明确边界。对适用层的每个 D/F 编号标明核对结果，未核项数应为零。未运行的示例、冲突或未满足的门槛单列，不判该项通过。
 
 普通分层规范用 `standard` 核对长度、禁止事项和覆盖自检。数据访问或远程调用的“覆盖自检”可用三列表格，依次填编号、✅/❌、源码位置（如 `src/orders.py:42`）。也支持原版紧凑写法，如 `D1 ✅ D2 ✅`。此时在前文对应小节标题标出编号或范围，如“连接与配置（D1–D4）”，正文给源码路径或可检索的符号。机器核对数量、编号、未核标记及锚点文本。打开源码判断正例和替代机制是否成立，仍需人工复核。
 
 ```sh
-python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" data 'knowledge/README.md#数据访问规范'
-python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" remote 'knowledge/README.md#远程调用规范'
+python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" data 'knowledge/standards/data-access.md#数据访问规范'
+python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" remote 'knowledge/standards/remote-calls.md#远程调用规范'
 ```
 
 ## 外部集成视图
@@ -80,7 +80,7 @@ P6 先读取该载体的分层规范、依赖/系统清单、贯穿示例、业�
 在现有聚合视图的“来源映射”小节中按来源各写一张两列表。第一列表头写 `knowledge/规范文件.md#规范章节 二级标题`，第二列写“本篇位置”。首列逐行填来源规范每个直接子标题，次列填视图的完整子标题，多处以中文分号分隔。整篇规范可省去 `#章节`。已有编号视图也可写“一、十一”。每个落点都要有对应的契约、规则、失败行为或有依据的适用范围说明。用代码块展示契约时，在正文写清它对应的调用或行为。指回映射表、空标题和占位正文均退回。复核者沿链接核对正文是否确实回答了来源主题。
 
 ```sh
-python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" integration 'knowledge/README.md#文件交换' --source 'knowledge/README.md#存储规范' --source 'knowledge/api.md#附件规范'
+python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" integration 'knowledge/integrations/files.md#文件交换' --source 'knowledge/standards/storage.md#存储规范' --source 'knowledge/api/attachments.md#附件规范'
 ```
 
 ## 完整性和规范冲突检查
@@ -91,7 +91,7 @@ python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" integration 'knowledge/
 
 D1 只在现有入口维护一份。开头用 8–10 行不同的问答作 **30 秒速查**。定位答案写明首读文件和对应符号，验证答案用反引号写首条可复制命令，说明预期结果，链接到同一份示例的工作目录、样例和依赖。其余问答交代业务入口、可复用能力、必改和禁改边界。正文引用同一份修改清单和证据。
 
-1. **按仓统计。** 完整接手默认近一年，每个相关仓以选定分支及提交统计总提交、非合并提交、文件变更次数、均值/中位数、单文件及至少十文件提交的比例、主要作者、前八目录、各实际层和前十热点文件。用下方命令生成统计，随条目保存原表、命令和重命名口径。实际代码层与目录的对应关系由项目入口和构建配置核实。无 Git、浅克隆或缺历史时标明范围，不能宣称已经验证了高频改动。
+1. **按仓统计。** 完整接手默认近一年，每个相关仓以选定分支及提交统计总提交、非合并提交、文件变更次数、均值/中位数、单文件及至少十文件提交的比例、主要作者、前八目录、各实际层和前十热点文件。用下方命令生成统计，随条目保存原表、命令和重命名口径。实际代码层与目录的对应关系由项目入口和构建配置核实。浅边界提交若有父历史缺失，仅计入可见提交总数；改动规模标为未知，文件热点和均值只使用可比对的非合并提交。无 Git、浅克隆或缺历史时标明范围，不能宣称已经验证了高频改动。
 
    ```sh
    python3 "$HLLEGACY/git_profile.py" --root "$REPO" --ref "$REF" --since "$SINCE" --until "$UNTIL"
@@ -106,5 +106,5 @@ D1 只在现有入口维护一份。开头用 8–10 行不同的问答作 **30 
 新交接用下列命令检查速查中的定位线索、验证命令和正文的各份配方。旧手册可省去 `--require-quick-actions` 仅复核原有格式。独立成篇时省去 `#标题`。退出码 0 表示结构项通过，1 表示内容未达标，2 表示路径或章节无法读取。独立读者和审批人分别记录 G3、G4 结论。
 
 ```sh
-python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" decision 'knowledge/README.md#接手决策手册' --require-quick-actions
+python3 "$HLLEGACY/verify_handbook.py" --root "$PROJECT" decision 'knowledge/architecture/handbook.md#接手决策手册' --require-quick-actions
 ```

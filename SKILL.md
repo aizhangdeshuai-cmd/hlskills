@@ -74,7 +74,7 @@ description: hlskills 技能导航。用于了解本库有哪些技能、按任�
 
 ## 通用规则：文件输出路径
 
-交付物保存到项目内。项目根未知时先确认；产品版本包沿用实际的 `knowledge/doc/vN/` 或旧包路径，长期知识在 `knowledge/`，接续进度在 `.hl/memory/`。设计、调研、QA、手册及回滚资料的归处见[项目路径规范](hlpm/path-conventions.md)。
+交付物保存到项目内。项目根未知时先确认。已启用知识库的项目从 `knowledge/README.md` 查分类、负责人和现行版本，从 `knowledge/doc/prd.md` 定位当前交接包。已有版本沿用实际包路径，测试资料从 `knowledge/test/` 进入，任务进度在 `.hl/memory/`。[项目路径规范](hlpm/path-conventions.md)
 
 ## 问题升级机制
 

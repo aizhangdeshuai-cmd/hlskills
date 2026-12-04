@@ -1,6 +1,6 @@
 # 对照产品原型或竞品的界面与交互
 
-为每个要还原的用例建立一份 JSON 契约。选择可重复到达的页面、视口、测试数据和关键状态。本项目确认的前端原型按[原型交接](../hlpm/prototype-handoff.md)以 `capture --prototype` 采集。本页的竞品示例使用普通 `capture`。浏览器安装见 [browser_tools](SKILL.md)。
+为每个要还原的用例建立一份 JSON 契约。选择可重复到达的页面、视口、测试数据和关键状态。本项目确认的前端原型按[原型交接](../hlpm/prototype-handoff.md)以 `capture --prototype` 采集。本页的竞品示例使用普通 `capture`。浏览器安装见[工具说明](README.md)。
 
 ## 菜单示例
 
@@ -48,20 +48,22 @@
 
 ## 采集、比较与复核
 
-`BROWSER_TOOLS_DIR` 指向本库 browser_tools 目录，`VERSION_DIR` 为业务项目的版本目录，`REFERENCE_TARGET` 和 `CANDIDATE_TARGET` 分别为参考页面和被测实现的 URL 或本地 HTML 路径。仅在有代表性的安全样本上采集。每次指定新的输出目录。
+`BROWSER_TOOLS_DIR` 指向本库 browser_tools 目录，`VERSION_DIR` 为业务项目的版本目录，`REFERENCE_TARGET` 和 `CANDIDATE_TARGET` 分别为参考页面和被测实现的 URL 或本地 HTML 路径。从项目根目录执行，`EVIDENCE_DIR` 取验收计划中的 `evidence_dir`，候选使用自己的运行目录。
 
 ```sh
-RECIPE="$VERSION_DIR/analysis/reference/TC-01.json"
-REF_DIR="$VERSION_DIR/analysis/reference/TC-01"
+RECIPE="$VERSION_DIR/design/checks/TC-01.recipe.json"
+EVIDENCE_DIR="knowledge/test/evidence/v1-design"
+CANDIDATE_EVIDENCE="knowledge/test/evidence/v1-qa-001"
+REF_DIR="$EVIDENCE_DIR/TC-01.competitor"
 python3 "$BROWSER_TOOLS_DIR/reference_check.py" capture "$RECIPE" "$REFERENCE_TARGET" "$REF_DIR"
 python3 "$BROWSER_TOOLS_DIR/reference_check.py" coverage "$RECIPE" "$REF_DIR/observation.json"
 
 # 审阅截图和读数，将当时确认的 sha256 输出保存在产品交接记录，读取为 REFERENCE_SHA256。
 python3 "$BROWSER_TOOLS_DIR/reference_check.py" compare "$RECIPE" "$VERSION_DIR/design/list.html" \
-  "$VERSION_DIR/design/checks/TC-01.reference" --baseline "$REF_DIR/observation.json" --baseline-sha256 "$REFERENCE_SHA256"
+  "$EVIDENCE_DIR/TC-01.reference" --baseline "$REF_DIR/observation.json" --baseline-sha256 "$REFERENCE_SHA256"
 
 python3 "$BROWSER_TOOLS_DIR/reference_check.py" compare "$RECIPE" "$CANDIDATE_TARGET" \
-  "$QA_DIR/TC-01" --baseline "$REF_DIR/observation.json" --baseline-sha256 "$REFERENCE_SHA256" --revision "$CANDIDATE"
+  "$CANDIDATE_EVIDENCE/TC-01" --baseline "$REF_DIR/observation.json" --baseline-sha256 "$REFERENCE_SHA256" --revision "$CANDIDATE"
 ```
 
 采集成功时输出 `observation.json` 的 SHA-256。审阅该文件及截图，将确认的摘要随场景交接。参考变动时另存新的观察并重新确认。原型或候选的组件选择器不同，可在 compare 命令末尾加 `--selectors mapping.json`，文件如 `{"trigger":"#actual-filter-button"}`，只允许覆写契约已有的逻辑元素。实际映射保存在报告中。每个本地 HTML 使用离线会话，其脚本、数据和样式需要随包交付。
@@ -70,4 +72,4 @@ python3 "$BROWSER_TOOLS_DIR/reference_check.py" compare "$RECIPE" "$CANDIDATE_TA
 
 对本地构建，正式 QA 还会复核 `target_file` 与 `resources` 清单内每个文件的 SHA-256。可将被测构建目录连同报告按原相对层级归档，在其他工作区离线复核。入口或依赖缺失、被覆盖时记录为无效证据；恢复原制品可复核历史版本，签认新构建需重新运行对照。HTTP(S) 报告对应记录时的部署与候选版本，复核报告不会重新访问站点。
 
-产品交接固定读取 `design/checks/TC-01.reference/observation.json`。修稿重跑时，先将已有 `TC-01.reference` 在同一父目录重命名为一个空闲运行号（如 `TC-01.reference.run-002`），保留同目录层级和原始截图，再向固定路径执行 compare。候选 QA 每次可使用不同运行目录。已确认的参考观察单独归档，重新采集前保留原目录及对应的产品确认记录。
+本例的产品交接读取 `$EVIDENCE_DIR/TC-01.reference/observation.json`。修稿重跑时保留上轮目录，给新一轮分配独立位置。候选的正式报告保存在 `knowledge/test/reports/`，登记本地原件位置和摘要。新检出复核时，按原相对位置恢复已确认的证据，缺失的原件登记为待核。旧包按原验收计划定位观察文件。

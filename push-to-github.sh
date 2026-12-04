@@ -6,6 +6,7 @@
 set -e
 
 BRANCH="${1:-main}"
+TOOLS_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 
 echo "=========================================="
 echo "  hlskills 推送到 GitHub"
@@ -46,23 +47,34 @@ echo "当前分支: $current_branch ✅"
 echo ""
 echo "[推送前预览]"
 tracking_ref="refs/remotes/origin/$BRANCH"
+candidate=$(git rev-parse --verify 'HEAD^{commit}')
+pending=$candidate
+tracking_commit=""
 if git show-ref --verify --quiet "$tracking_ref"; then
-  ahead=$(git rev-list --count "$tracking_ref..HEAD")
-  behind=$(git rev-list --count "HEAD..$tracking_ref")
+  tracking_commit=$(git rev-parse --verify "$tracking_ref^{commit}")
+  pending="$tracking_commit..$candidate"
+  ahead=$(git rev-list --count "$pending")
+  behind=$(git rev-list --count "$candidate..$tracking_commit")
   echo "本地领先跟踪分支: $ahead 个 commit"
   echo "跟踪分支领先本地: $behind 个 commit"
-  if [ "$ahead" = "0" ]; then
-    echo "按本地跟踪记录，无新提交可推"
-    exit 0
-  fi
-  git log --oneline "$tracking_ref..HEAD"
-  git diff --stat "$tracking_ref" HEAD
+  git log --oneline "$pending"
+  git diff --stat "$tracking_commit" "$candidate"
 else
   echo "本地尚无 origin/$BRANCH 跟踪记录，展示该分支可达的提交和当前文件快照"
-  git log --oneline HEAD
-  git ls-tree -r --name-only HEAD
+  git log --oneline "$candidate"
+  git ls-tree -r --name-only "$candidate"
 fi
 echo ""
+
+evidence_args=("$candidate")
+if [ -n "$tracking_commit" ]; then
+  evidence_args+=(--base "$tracking_commit")
+fi
+boundary=$(python3 -B "$TOOLS_DIR/hlgit/publication.py" "${evidence_args[@]}")
+push_options=(--quiet --no-follow-tags)
+if [ "$boundary" = "lease" ]; then
+  push_options+=("--force-with-lease=refs/heads/$BRANCH:$tracking_commit")
+fi
 
 # 5. 用户确认
 echo "将推送到: origin ($BRANCH 分支)"
@@ -75,7 +87,7 @@ fi
 # 6. 推送
 echo ""
 echo "[推送中]..."
-if git push --quiet origin "refs/heads/$BRANCH:refs/heads/$BRANCH" >/dev/null 2>&1; then
+if git push "${push_options[@]}" origin "$candidate:refs/heads/$BRANCH" >/dev/null 2>&1; then
   echo ""
   echo "=========================================="
   echo "  ✅ 推送成功"

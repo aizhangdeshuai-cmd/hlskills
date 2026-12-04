@@ -1,6 +1,6 @@
 # 测试覆盖模板(总测试库)
 
-> 复制本文件, 重命名为 `{module}.md` 放到 `knowledge/tests/`。
+> 复制本文件, 重命名为 `{module}.md` 放到 `knowledge/test/cases/`。
 > 一个模块一个文件,是该模块的**总测试库**:验收用例(黑盒)+ 代码层用例(白盒)+ 交叉追溯,累计当前状态,标注引入版本。
 > `{version_dir}` 使用本次收到的实际版本目录，包括旧项目的 `docs/vN/`。
 > - 验收用例:hlpm 步骤 8 产出(`{version_dir}/test-cases.md` 为版本快照),hldev 步骤 10 沉淀到本文件

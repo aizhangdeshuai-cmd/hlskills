@@ -103,14 +103,70 @@ class InstallLifecycle(unittest.TestCase):
         self.install("claude", "--uninstall")
         self.assertEqual(list(private.iterdir()), [shortcut])
 
+    def test_all_upgrades_owned_catalog_links_and_validates_index_changes(self):
+        self.install("all")
+        for host in (".claude", ".agents", ".cursor"):
+            link = self.home / host / "skills/hlskills"
+            link.unlink()
+            link.symlink_to(self.root)  # Previous installer registered these same paths.
+        snapshot = self.root / "outputs/history/hlpm/SKILL.md"
+        snapshot.parent.mkdir(parents=True)
+        shutil.copyfile(self.root / "hlpm/SKILL.md", snapshot)
+        self.install("all", "--check", code=1)
+        self.install("all")
+        self.install("all", "--check")
+        for host in (".claude", ".agents", ".cursor"):
+            index = self.home / host / "skills/hlskills"
+            self.assertFalse((index / "outputs").exists())
+            self.assertEqual((index / "hlpm/SKILL.md").resolve(), self.root / "hlpm/SKILL.md")
+        (self.root / "SKILL.md").write_text((self.root / "SKILL.md").read_text() + "\n更新导航\n")
+        self.install("all", "--check", code=1)
+        self.install("all")
+        self.assertIn("更新导航", (index / "SKILL.md").read_text())
+        self.install("all", "--uninstall")
+        self.assertFalse(index.is_symlink())
+
+    def test_borrowed_catalog_with_nested_skills_is_reported_and_preserved(self):
+        shared = self.home / ".agents/skills/hlskills"
+        shared.parent.mkdir(parents=True)
+        original_target = os.path.relpath(self.root, shared.parent)
+        shared.symlink_to(original_target)
+        snapshot = self.root / "outputs/before/hlpm/SKILL.md"
+        snapshot.parent.mkdir(parents=True)
+        shutil.copyfile(self.root / "hlpm/SKILL.md", snapshot)
+        self.assertIn(str(shared), self.install("all", code=1).stderr)
+        self.assertEqual(shared.resolve(), self.root)
+        self.assertFalse((shared.parent / "hlpm").exists())
+        self.install("all", "--migrate-borrowed")
+        self.install("all", "--check")
+        self.assertFalse((shared / "outputs").exists())
+        self.install("all")
+        self.install("codex", "--uninstall")
+        self.install("cursor", "--check")
+        self.assertFalse((shared / "outputs").exists())
+        self.install("cursor", "--uninstall")
+        self.assertEqual(os.readlink(shared), original_target)
+        self.assertFalse((shared.parent / "hlpm").exists())
+        self.install("codex", "--migrate-borrowed")
+        shared.unlink()
+        shared.symlink_to(self.project)
+        self.install("codex", "--uninstall")
+        self.assertEqual(shared.resolve(), self.project)
+
     @unittest.skipUnless(shutil.which("codex"), "requires Codex CLI for host discovery")
     def test_codex_catalog_lists_packed_skills_once_and_drops_uninstalled_entries(self):
         for source in REPO.glob("hl*/SKILL.md"):
             target = self.root / source.relative_to(REPO)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
+        snapshot = self.root / "outputs/regression/snapshot/hlpm/SKILL.md"
+        snapshot.parent.mkdir(parents=True)
+        shutil.copyfile(self.root / "hlpm/SKILL.md", snapshot)
         self.install("codex")
-        expected = {"hlskills": self.root / "SKILL.md"}
+        index = (self.home / ".agents/skills/hlskills/SKILL.md").resolve()
+        self.assertEqual(index.read_bytes(), (self.root / "SKILL.md").read_bytes())
+        self.assertEqual((index.parent / "hlpm/SKILL.md").resolve(), self.root / "hlpm/SKILL.md")
+        expected = {"hlskills": index}
         expected.update({p.parent.name: self.root / p.relative_to(REPO) for p in REPO.glob("hl*/SKILL.md")})
         skills = self.codex_skills()
         actual = [(s["name"], Path(s["path"]).resolve()) for s in skills if s["name"] in expected]

@@ -145,6 +145,37 @@ class ProductReference(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "包内证据"):
             baseline_file(self.root, self.case)
 
+    def test_originals_and_comparison_are_verified_from_the_declared_project_paths(self):
+        project = self.root
+        area = "knowledge/test/evidence/v2-design"
+        report = project / area / "TC-1.reference/observation.json"
+        report.parent.mkdir(parents=True)
+        original = project / "knowledge/test/evidence/v1-source/menu-notes.md"
+        original.parent.mkdir(parents=True)
+        self.baseline.rename(original)
+        self.ref["baseline"] = original.relative_to(project).as_posix()
+        self.plan["evidence_dir"] = area
+        for package in ("docs/v2", "knowledge/doc/v2"):
+            with self.subTest(package=package):
+                self.root = project / package
+                self.save()
+                plan = load_plan(self.root / "acceptance-plan.json")
+                self.assertEqual(baseline_file(self.root, self.case), original.resolve())
+                proto = self.put("design/checks/TC-1.json", "当前版本操作记录")
+                receipt = {"scenario": "TC-1", "status": "pass", "reviewer": "设计师", "when": "本轮",
+                           "expected": "按 Esc 关闭", "actual": "已关闭", "baseline_sha256": digest(original),
+                           "prototype_sha256": digest(proto)}
+                self.put("design/checks/TC-1.reference/observation.json", json.dumps(receipt))
+                with self.assertRaisesRegex(ValueError, "缺失"):
+                    check_reference_handoff(self.root, plan)
+                report.write_text(json.dumps(receipt))
+                check_reference_handoff(self.root, plan)
+                report.unlink()
+        original.unlink()
+        original.symlink_to(PRODUCT / "handoff-package.md")
+        with self.assertRaisesRegex(ValueError, "实际位置"):
+            baseline_file(self.root, self.case)
+
     def test_media_evidence_requires_matching_reference_and_actual_files(self):
         self.ref.update(kind="screenshot", dimension="appearance")
         with self.assertRaisesRegex(ValueError, "未识别为截图"):

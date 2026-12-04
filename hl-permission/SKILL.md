@@ -29,7 +29,7 @@ description: 授权当前项目的文件读取和编辑（Read/Edit），免去�
 
 ## 开启与撤销
 
-从目标项目（含子目录）调用本技能同目录的 `permissions.py`。使用加载的技能文件所在目录解析脚本路径。两次调用均从 Git 查询根目录，非 Git 目录使用当前工作目录。
+从目标项目（含子目录）调用本技能同目录的 `permissions.py`。使用加载的技能文件所在目录解析脚本路径。默认从 Git 查询根目录，普通源码子目录沿用该根，非 Git 目录使用当前目录。推导结果是用户主目录、文件系统根或跨过独立项目清单时，工具显示范围并停止。可在开启或撤销命令中加 `--root "$PROJECT"` 指定实际业务目录。
 
 ```bash
 python3 "/实际技能目录/hl-permission/permissions.py"
@@ -40,7 +40,7 @@ python3 "/实际技能目录/hl-permission/permissions.py" --off
 
 ## 说明
 
-- **权限范围**：当前 Git 仓库根目录（或当前目录）下的文件 Read / Edit；Bash 不自动放行
+- **权限范围**：本次选定的项目目录下的文件 Read / Edit；Bash 不自动放行
 - **持久性**：写入项目 `.claude/settings.local.json`，建议将本地设置和授权状态文件加入项目的 Git 忽略规则
 - **恢复**：执行 `/hl-permission --off` 或直接删除 `.claude/settings.local.json` 中的相应条目
 - **安全**：文件规则只匹配当前项目绝对路径；宿主的 deny 和 sandbox 规则仍优先

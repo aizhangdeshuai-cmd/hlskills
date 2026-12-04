@@ -13,6 +13,8 @@ description: 部署规范，覆盖CI/CD流水线（lint→typecheck→test→bui
 
 从 [hlrelease](../hlrelease/SKILL.md) 或项目现行发布系统取得远端、标签、完整提交、必需 CI、发布任务结果与构建产物标识。在部署前以对应远端核对标签解引用到的 SHA，确认镜像摘要／软件包就是该次成功发布的产物；仅有本地标签或候选分支时返回发布段。重部署历史版本沿用该版本的发布记录。只对已获授权的环境和产物执行操作。
 
+标签由流水线创建时，复用交接记录中的版本、CI、必需工作流及说明参数，运行 [verify-release.py](../hlrelease/verify-release.py) 并追加 `--remote "$REMOTE" --pipeline-tag`。这条只读检查直接读取远端标签，适用于部署工作区没有本地标签的情形。对照同次成功发布的产物摘要，检查草稿已按项目约定发布，再进入环境检查。
+
 ## 通用纪律
 
 🚨 **部署前用户确认（硬性关卡）**
@@ -57,7 +59,7 @@ lint → typecheck → test → build → deploy
 
 ## 健康检查
 
-每个服务必须提供两个端点：
+HTTP 服务按项目已有契约选定探活和依赖就绪检查。例如：
 
 | 端点 | 用途 | 响应 |
 |------|------|------|
@@ -72,14 +74,35 @@ lint → typecheck → test → build → deploy
 
 部署前记录当前版本与正常健康响应。纯 API 或 CLI 使用真实接口请求或命令验收及对应运行指标；UI 服务另记录关键页面标志和同环境下的性能基线。部署后在授权的环境执行只读冒烟。UI 冒烟优先用当前开发工具自带的浏览器。缺少控制台、视口截图或导航耗时等证据时，先用项目已有工具，仍有缺项再用 [内部浏览器工具](../browser_tools/README.md) 补测。
 
-在 CI 或需要命令行补测时，可参考下例。将 URL 指向实际服务，把选择器换成能证明核心功能就绪的元素。
+以下示例适用于两个端点均约定返回 200、详情包含 database 与 cache 依赖的服务。按项目修改端点、期望状态码及 JSON 断言，覆盖每项必需依赖。CLI 使用项目的命令冒烟。UI 服务继续运行最后的浏览器步骤，把选择器换成能证明核心功能就绪的元素。
 
 ```sh
-# BROWSER_TOOLS_DIR 为本库 browser_tools 目录。先设置 HEALTH_URL、HEALTH_DETAIL_URL 和 CANARY_URL。
-curl --fail --silent --show-error --max-time 10 "$HEALTH_URL"
-curl --fail --silent --show-error --max-time 10 "$HEALTH_DETAIL_URL"
+set -eu
+# HEALTH_URL 与 HEALTH_DETAIL_URL 指向本次部署的健康端点。
+detail=$(mktemp)
+trap 'rm -f "$detail"' EXIT
+check_status() {
+  code=$(curl --disable --silent --show-error --max-time 10 --output "$3" --write-out '%{http_code}' -- "$1") || return 1
+  if [ "$code" != "$2" ]; then
+    echo "健康检查失败，期望 HTTP $2，实际 $code" >&2
+    return 1
+  fi
+}
+check_status "$HEALTH_URL" 200 /dev/null
+check_status "$HEALTH_DETAIL_URL" 200 "$detail"
+python3 - "$detail" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as response:
+    dependencies = json.load(response)["dependencies"]
+for name in ("database", "cache"):
+    if dependencies.get(name) != "ready":
+        sys.exit(f"必需依赖 {name} 未就绪")
+PY
+# UI 服务继续核对关键页面；BROWSER_TOOLS_DIR 为本库 browser_tools 目录。
 python3 "$BROWSER_TOOLS_DIR/browse.py" "$CANARY_URL" \
-  'visible main' 'console --errors' 'perf' 'responsive knowledge/qa/canary-layout' 'expect-clean' 'expect-network-clean'
+  'visible main' 'console --errors' 'perf' 'responsive knowledge/test/evidence/canary-layout' 'expect-clean' 'expect-network-clean'
 ```
 
 1. 在部署约定的启动窗口内分别核对探活和依赖健康的 HTTP 状态；按项目定义逐项判读依赖 JSON 的就绪字段。任一必需依赖降级、重定向或超时，不能按健康通过记录。
@@ -142,6 +165,8 @@ Compose 沿用部署时的 Docker context、项目名、Compose 文件组合及�
 ## 交接段
 
 向用户交付目标环境、实际运行版本或不可变产物标识，与获准发布记录逐项核对。记录发布计划要求的健康检查、观察时间、关键路径结果及回滚点。必需检查未完成时报告执行中或异常。线上故障按原事件保留证据，已委派排查或修复时交给 [hlbug](../hlbug/SKILL.md)。
+
+部署记录与回滚步骤归入 `knowledge/ops/`，对应发布记录归入 `knowledge/releases/`。每轮验收结论归入 `knowledge/test/reports/`；原始截图、录屏和探测输出留在本地 `knowledge/test/evidence/`，报告引用本轮证据。已有项目可继续回读旧 `knowledge/qa/` 记录。
 
 若产品约定了[上线成效回访](../hlpm/SKILL.md#上线成效回访)，把本次运行版本、用户实际获得功能的时间和覆盖范围连同依据交给取数负责人。功能开关晚于部署或分批开放时，逐批记录开关生效时间。指标若从用户首次看到入口起算，取数时用实际曝光事件对齐观察窗。曝光数据缺失的批次单列待核。
 

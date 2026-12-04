@@ -11,7 +11,7 @@ description: hlskills 一键安装与部署，支持 Claude Code / Codex / Curso
 
 ## 从指定 checkout 安装
 
-从用户选定的 hlskills 仓库根运行 `python3 hlsetup/install.py <平台>`，平台取 `claude`、`codex`、`cursor` 或 `all`。安装器以自身所在 checkout 为来源。Claude 的技能、命令、角色分别链接到 `~/.claude/{skills,commands,agents}`。Codex 使用用户技能目录 `~/.agents/skills/`。Cursor 使用 `~/.cursor/skills/`。[Codex 官方技能目录](https://developers.openai.com/codex/skills/)
+从用户选定的 hlskills 仓库根运行 `python3 hlsetup/install.py <平台>`，平台取 `claude`、`codex`、`cursor` 或 `all`。安装器以自身所在 checkout 为来源。总入口使用每个 checkout 独立的导航目录，复制当前索引并链接其专项技能与同源资料，开发目录中的历史快照位于宿主发现范围之外。更新索引后重跑安装。Claude 的技能、命令、角色分别链接到 `~/.claude/{skills,commands,agents}`。Codex 使用用户技能目录 `~/.agents/skills/`。Cursor 使用 `~/.cursor/skills/`。[Codex 官方技能目录](https://developers.openai.com/codex/skills/)
 
 ```bash
 python3 hlsetup/install.py claude
@@ -20,7 +20,7 @@ python3 hlsetup/install.py claude --check
 
 `--check` 检查缺失、来源冲突和随版本退役的已安装入口，发现问题即返回非零。更新本 checkout 后再次安装即可补新入口并清理旧名。旧版若在宿主专属目录同时保留了指向本 checkout 的总链接与子技能链接，安装器可以接管同名、同源的旧链接。Codex 迁移时先建立共享入口，再撤下 `~/.codex/skills/` 中原属本库的链接。发现其他 checkout 的同名副本时先核对其本地修改，需保留的副本移出发现目录再重试。
 
-运行记录按宿主和 checkout 存于 `~/.local/state/hlskills/`。安装前已有的同源共享入口可直接复用。重新打开宿主的技能列表，核对 `hlpm` 和总入口的实际来源，再按需读取同一 checkout 的角色。
+运行记录按宿主和 checkout 存于 `~/.local/state/hlskills/`。安装前已有的同源共享入口可直接复用。如果用户自建的旧总链接会暴露同名快照，安装器报告冲突并保留它；可将旧链接移出技能发现目录。若要保留原归属，可运行 `python3 hlsetup/install.py codex --migrate-borrowed`（平台按实际选择）。此选项仅切换直接指向当前 checkout 的借用总链接。最后一个使用该入口的宿主卸载时，仍指向导航目录的借用链接按原始相对或绝对目标恢复；期间用户另行替换的链接保留。重新打开宿主的技能列表，核对 `hlpm` 的源码路径、总入口内容及其导航目标，再按需读取同一 checkout 的角色。
 
 ## 卸载
 

@@ -3,29 +3,28 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
+import shutil
 
 if __package__:
     from .agent_rules import missing_rules, render_rules
+    from .layout import CATEGORIES, IGNORE_RULE, INDEX_ENTRIES, LOCAL_EVIDENCE, index_append, starter_files
 else:
     from agent_rules import missing_rules, render_rules
+    from layout import CATEGORIES, IGNORE_RULE, INDEX_ENTRIES, LOCAL_EVIDENCE, index_append, starter_files
 
 
 RULE_EXAMPLES = 'examples/agent-rule-examples.md'
 
-STARTERS = {
-    'agents': """# 项目协作约定
+PROJECT_ITEMS = ('agents', 'knowledge')
+AGENTS_STARTER = """# 项目协作约定
 
 修改前，核对目标模块已有的实现、业务规则和验证方式。项目已有知识库时，按本次任务检索相关条目，引用适用版本和证据。
 
 ## 🚨 完成前自检
 
-运行与本次改动对应的验证，说明结果与未验证项。已启用知识库时，将变化的项目事实更新到原有条目。提交项目代码时，默认将 `knowledge/` 中可入库的新增、修改、改名和删除一并提交，遵守用户指定的排除范围。
-""",
-    'knowledge': """# 项目知识库
-
-在本页或已有模块条目记录已确认的业务规则、技术决策和修复经验。每条附适用范围与来源，有模块明细时在本页链接原文。提交代码时，此目录中的正式条目和引用附件默认随代码一并入库。
-""",
-}
+运行与本次改动对应的验证，说明结果与未验证项。已启用知识库时，将变化的项目事实更新到原有条目。提交项目代码时，默认将 `knowledge/` 中可入库的新增、修改、改名和删除一并提交。本地原始证据位于 `knowledge/test/evidence/`，提交范围遵守项目忽略规则。
+"""
 
 
 def has_content(stream):
@@ -128,7 +127,7 @@ def inspect_rules(root, entry, tool_agents, no_tool_agents):
 
 def agents_append(existing, inherited):
     """Build only the additional text; existing project instructions stay byte-for-byte intact."""
-    blocks = [] if existing.removeprefix('\ufeff').strip() else [STARTERS['agents'].rstrip()]
+    blocks = [] if existing.removeprefix('\ufeff').strip() else [AGENTS_STARTER.rstrip()]
     missing = [] if inherited else missing_rules(existing)
     if missing:
         blocks.append('## 工程协作规则\n\n' + render_rules(missing).rstrip())
@@ -146,7 +145,7 @@ def agents_append(existing, inherited):
     return text
 
 
-def fill_item(path, item, inherited):
+def fill_item(path, item, inherited=False, starter=None):
     """Decide what is still missing under the lock, preserving concurrent additions."""
     flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
     if os.open in os.supports_dir_fd:
@@ -171,39 +170,155 @@ def fill_item(path, item, inherited):
             import fcntl
             fcntl.flock(fd, fcntl.LOCK_EX)
         stream.seek(0)
-        if item == 'agents':
-            text = agents_append(stream.read(), inherited)
+        if item in ('agents', 'index'):
+            existing = stream.read()
+            text = index_append(existing) if item == 'index' else agents_append(existing, inherited)
             if not text:
                 return False
+        elif item == 'ignore':
+            existing = stream.read()
+            lines = existing.splitlines()
+            # A later negation may reverse an older copy of the same exclusion.
+            effective = next((line for line in reversed(lines)
+                              if line == IGNORE_RULE or line.startswith('!')), None)
+            if effective == IGNORE_RULE:
+                return False
+            newline = '\r\n' if '\r\n' in existing else '\n'
+            text = (newline if existing and not existing.endswith(('\r', '\n')) else '') + IGNORE_RULE + newline
         else:
             if has_content(stream):
                 return False
-            text = ('\n' if stream.tell() else '') + STARTERS[item]
+            text = ('\n' if stream.tell() else '') + starter
         stream.seek(0, os.SEEK_END)
         stream.write(text)
         return True
 
 
+def knowledge_plan(root):
+    directory = root / 'knowledge'
+    files = starter_files(root)
+    directories = {directory, directory / LOCAL_EVIDENCE}
+    for name in files:
+        directories.update(parent for parent in (directory / name).parents if parent.is_relative_to(directory))
+    for path in directories:
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise ValueError(f'{path} 须为项目内的实际目录')
+    for name in (*files, '.gitignore'):
+        path = directory / name
+        file_state(path, root)
+        if name == '.gitignore' and path.exists() and path.stat().st_nlink > 1:
+            raise ValueError(f'{path} 须为可独立补充的忽略规则文件')
+    return directories, files
+
+
+def fill_knowledge(root, plan):
+    directories, files = plan
+    created = False
+    for path in sorted(directories, key=lambda path: len(path.parts)):
+        if not path.exists():
+            path.mkdir(exist_ok=True)
+            created = True
+    directory = root / 'knowledge'
+    changed = fill_item(directory / '.gitignore', 'ignore') or created
+    for name, starter in files.items():
+        path = directory / name
+        if name == 'README.md':
+            changed = fill_item(path, 'index') or changed
+        elif file_state(path, root) != 'present':
+            changed = fill_item(path, 'knowledge', starter=starter) or changed
+    return changed
+
+
+def check_knowledge_git(root, entry):
+    if not shutil.which('git'):
+        entry['evidence'] = {'status': 'unchecked', 'reason': 'Git 未安装，无法核对证据跟踪状态'}
+        return True
+    git = ['git', '--no-optional-locks', '-C', str(root)]
+    worktree = subprocess.run([*git, 'rev-parse', '--is-inside-work-tree'], capture_output=True)
+    if worktree.returncode or worktree.stdout.strip() != b'true':
+        entry['evidence'] = {'status': 'no-worktree'}
+        return True
+
+    def ls_files(*args):
+        found = subprocess.run([*git, 'ls-files', '-z', *args], capture_output=True)
+        if found.returncode:
+            raise ValueError('Git 无法核对知识库文件的跟踪状态')
+        return [os.fsdecode(path) for path in found.stdout.split(b'\0') if path]
+
+    scope = f'knowledge/{LOCAL_EVIDENCE}'
+    tracked = ls_files('--', scope)
+    exposed = ls_files('--others', '--exclude-standard', '--', scope)
+    check_ignore = [*git, 'check-ignore', '--no-index']
+    checked = subprocess.run([*check_ignore, '-q', '--', scope], capture_output=True)
+    if checked.returncode not in (0, 1):
+        raise ValueError('Git 无法核对原始证据目录的忽略规则')
+    ignored = checked.returncode == 0
+    if not ignored and not (root / scope).exists():
+        # A clone lacks this local directory. A trailing slash can also match a child
+        # wildcard (evidence/*), so accept only a positive directory-only rule here.
+        as_directory = subprocess.run([*check_ignore, '-v', '-z', '--stdin'],
+                                      input=os.fsencode(scope + '/') + b'\0', capture_output=True)
+        if as_directory.returncode not in (0, 1):
+            raise ValueError('Git 无法核对缺省证据目录的忽略规则')
+        if as_directory.returncode == 0:
+            rule = as_directory.stdout.split(b'\0')[2]
+            ignored = rule.endswith(b'/') and not rule.startswith(b'!')
+    if tracked or exposed or not ignored:
+        entry['evidence'] = {'status': 'blocked', 'path': scope, 'ignored': ignored,
+                             'tracked': tracked, 'unignored': exposed,
+                             'reason': '请核对证据目录的有效忽略规则、已跟踪或可暂存的原件'}
+    else:
+        entry['evidence'] = {'status': 'ignored'}
+
+    official = {f'knowledge/{name}' for name in ('README.md', '.gitignore', *INDEX_ENTRIES)
+                if (root / 'knowledge' / name).is_file()}
+    # A tracked homepage can coexist with ignored new reports or cases. Restrict
+    # discovery to formal document types and exclude raw evidence at the Git boundary.
+    paths = [f':(glob,icase)knowledge/{directory}/**/*.md' for directory in CATEGORIES if directory != 'test']
+    paths.append(':(glob,icase)knowledge/test/reports/**/*.json')
+    for name in ls_files('--others', '--ignored', '--exclude-standard', '--', *paths):
+        if not any(part.startswith('.') or part in ('__pycache__', 'node_modules') for part in Path(name).parts):
+            official.add(name)
+    # Default check-ignore excludes already tracked files. Verbose output also includes negations.
+    files = b''.join(os.fsencode(path) + b'\0' for path in sorted(official))
+    checked = subprocess.run([*git, 'check-ignore', '-z', '-v', '--stdin'], input=files, capture_output=True)
+    if checked.returncode not in (0, 1):
+        raise ValueError('Git 无法核对知识库正式文件的忽略规则')
+    fields = iter(checked.stdout.split(b'\0')[:-1])
+    conflicts = [{'path': os.fsdecode(path), 'rule': f'{os.fsdecode(source)}:{os.fsdecode(number)}:{os.fsdecode(rule)}'}
+                 for source, number, rule, path in zip(fields, fields, fields, fields) if not rule.startswith(b'!')]
+    if conflicts:
+        entry['delivery'] = {'status': 'blocked', 'ignored': conflicts, 'reason': '正式知识文件被有效规则忽略'}
+    return not conflicts and entry['evidence']['status'] != 'blocked'
+
+
 def project_setup(root, selected, markdown_files, tool_agents=None, no_tool_agents=False):
     if not root.is_dir():
         raise ValueError('请选择实际的目标项目目录')
-    result = {item: inspect_item(root, item, markdown_files) for item in STARTERS}
+    result = {item: inspect_item(root, item, markdown_files) for item in PROJECT_ITEMS}
     result['agents']['rules'] = inspect_rules(root, result['agents'], tool_agents, no_tool_agents)
     rules = result['agents']['rules']
     selected = tuple(dict.fromkeys(selected))
-    checked = selected or tuple(STARTERS)
+    checked = selected or PROJECT_ITEMS
     failed = any(result[item]['status'] == 'blocked' for item in checked) or (
         'agents' in checked and rules['status'] == 'blocked')
+    if 'knowledge' in selected and not failed:
+        try:
+            plan = knowledge_plan(root)
+        except (OSError, ValueError, RuntimeError) as exc:
+            result['knowledge'].update(status='blocked', reason=str(exc))
+            failed = True
     if selected and not failed:
         for item in selected:
             entry = result[item]
-            if entry['status'] == 'present' and (item != 'agents' or rules['status'] != 'incomplete'):
+            if item == 'agents' and entry['status'] == 'present' and rules['status'] != 'incomplete':
                 continue
             path = root / entry['path']
             try:
                 if item == 'knowledge':
-                    path.parent.mkdir(exist_ok=True)
-                wrote = fill_item(path, item, rules['status'] == 'inherited')
+                    wrote = fill_knowledge(root, plan)
+                else:
+                    wrote = fill_item(path, item, rules['status'] == 'inherited')
                 result[item] = inspect_item(root, item, markdown_files)
                 if wrote:
                     result[item]['written'] = True
@@ -218,5 +333,14 @@ def project_setup(root, selected, markdown_files, tool_agents=None, no_tool_agen
                 result[item].update(status='blocked', reason=str(exc))
                 failed = True
                 break
+    kb_status = result['knowledge']['status']
+    if 'knowledge' in checked and (kb_status == 'present' or
+                                  (kb_status == 'empty' and (root / 'knowledge' / LOCAL_EVIDENCE).is_dir())):
+        try:
+            if not check_knowledge_git(root, result['knowledge']):
+                failed = True
+        except (OSError, ValueError) as exc:
+            result['knowledge'].update(status='blocked', reason=str(exc))
+            failed = True
     print(json.dumps(result, ensure_ascii=False))
     return 2 if failed else 0

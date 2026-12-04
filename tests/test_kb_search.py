@@ -288,6 +288,52 @@ with patch.object(Path, "home", return_value=Path(blocked)):
         self.assertIn("knowledge/glossary.md:1", self.call("search", "有效术语"))
         self.assertTrue(self.call("read", "knowledge/glossary.md", "2", code=2).strip())
 
+    def test_new_knowledge_index_manual_and_handoff_have_distinct_scopes(self):
+        self.write("knowledge/doc/prd.md", "# 已确认需求总表\n[当前交接包](v3/prd.md)\n")
+        self.write("knowledge/doc/user/start.md", "使用入门操作说明。\n")
+        self.write("knowledge/doc/v3/prd.md", "AC-103 当前包待验收的条款。\n")
+        self.write("knowledge/doc/v4/prd.md", "AC-104 晚于现行包的草稿。\n")
+        self.write("knowledge/prd.md", "[当前交接包](doc/v4/prd.md)\n")
+        self.write("knowledge/test/evidence/page.md", "截图中临时的本地记录。\n")
+        self.assertIn("doc/prd.md", self.call("search", "已确认需求总表"))
+        self.assertIn("入门操作", self.call("read", "knowledge/doc/user/start.md", "1"))
+        self.assertIn("doc/user/start.md", self.call("search", "操作说明"))
+        self.call("search", "AC-103", code=1)
+        self.call("search", "本地记录", code=1)
+        self.call("read", "knowledge/test/evidence/page.md", "1", code=2)
+        self.assertIn("当前包待验收", self.call("search", "AC-103", "--handoff"))
+        self.call("search", "AC-104", "--handoff", code=1)
+        self.write("docs/v5/prd.md", "AC-195 之前的布局。\n")
+        self.write("knowledge/doc/prd.md", "[当前交接包](../../docs/v5/prd.md)\n")
+        self.assertIn("之前的布局", self.call("search", "AC-195", "--handoff"))
+
+    def test_nonversion_legacy_manual_remains_visible_to_all_knowledge_commands(self):
+        name = "knowledge/doc/操作手册.md"
+        manual = self.write(name, "# 对账\n对账权限见[实现](../../src/reconcile.py)。\n")
+        self.assertIn('"status": "present"', self.call("check-project", "--no-tool-agents"))
+        self.call("init-project", "--add", "knowledge", "--no-tool-agents")
+        self.assertIn(f"{name}:2", self.call("search", "对账权限"))
+        self.assertIn("对账权限", self.call("read", name, "2"))
+        self.assertIn(f"{name}:2", self.call("check-sources", code=1))
+        self.assertIn("对账权限", manual.read_text())
+
+    def test_regular_search_ranks_real_current_pointer_before_examples_and_marks_legacy_history(self):
+        old = self.write("knowledge/prd.md", "# 交接\n[当前交接包](doc/v1/prd.md)\n对账历史保留。\n")
+        self.write("knowledge/doc/v1/prd.md", "AC-01 旧版\n")
+        self.call("init-project", "--add", "knowledge", "--no-tool-agents")
+        canonical = self.project / "knowledge/doc/prd.md"
+        canonical.write_text(canonical.read_text().replace("(v1/prd.md)", "(v2/prd.md)"))
+        self.write("knowledge/doc/v2/prd.md", "AC-01 现版\n")
+        first = self.call("search", "当前交接包", "--limit", "1")
+        self.assertIn("[现行]", first)
+        self.assertIn("[当前交接包](v2/prd.md)", first)
+        self.assertNotIn("vN/prd.md", first)
+        self.assertIn("现版", self.call("search", "AC-01", "--handoff"))
+        history = self.call("search", "当前交接包 v1")
+        self.assertIn("[历史/已失效]", history)
+        self.assertIn("knowledge/prd.md", self.call("search", "对账历史保留"))
+        self.assertIn("[当前交接包](doc/v1/prd.md)", old.read_text())
+
     def test_selected_handoff_is_scoped_even_with_a_newer_draft_and_an_old_layout(self):
         self.write("knowledge/prd.md", "[当前交接包](doc/v2/prd.md)\n[历史](../docs/v2/prd.md)\n")
         self.write("knowledge/doc/v2/prd.md", "# 评审\n| 待决事项 | 责任方 |\n|---|---|\n"

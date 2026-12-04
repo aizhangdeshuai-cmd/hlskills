@@ -126,6 +126,16 @@ class LegacyDeliverables(unittest.TestCase):
         self.write(api + "\n" + api)
         self.verify("api", succeeds=False)
 
+    def test_missing_local_ui_binding_only_affects_its_consumers(self):
+        self.report.with_name("hllegacy-sources.json").write_text('{"screens":"knowledge/test/evidence/ui"}')
+        self.write(self.section("api"), self.section("ui").replace("list.png", "screens//list.png"))
+        self.verify("api", succeeds=True)
+        self.assertIn("目录不存在", self.verify("ui", succeeds=False))
+        target = self.report.parent / "test/evidence/ui/list.png"
+        target.parent.mkdir(parents=True)
+        target.write_bytes((self.root / "list.png").read_bytes())
+        self.verify("api", "ui", succeeds=True)
+
     def test_same_size_wrong_inventory_and_duplicate_ids_block(self):
         rows = REPORTS["api"][2]
         for change in (dict(inventory="GET /orders；GET /returns"),

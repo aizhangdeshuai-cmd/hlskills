@@ -9,7 +9,9 @@ from pathlib import Path
 import re
 from urllib.parse import unquote, urlsplit
 
+from acceptance_plan import read_json
 from handoff_trace import HEADING, PLACEHOLDER, cells, check_prd, read_markdown, tables
+from reference_evidence import project_evidence
 
 
 COLUMNS = ("BL", "AC", "PRD 验收点", "场景与操作", "交互实测", "数据实测", "异常恢复实测", "原型结论", "证据", "后续验证")
@@ -131,9 +133,8 @@ def observation_table(header):
             or {"BL", "AC"}.issubset(header) and bool(set(DIMENSIONS).intersection(header)))
 
 
-def markdown_observations(path, fragment):
-    """Keep a Markdown observation with its own row or case-labelled heading."""
-    lines, _ = read_markdown(path)
+def markdown_section(lines, fragment):
+    """Resolve an optional heading or explicit HTML id to its Markdown section."""
     start, stop = 0, len(lines)
     if fragment:
         for i, line in enumerate(lines):
@@ -153,6 +154,16 @@ def markdown_observations(path, fragment):
                 break
         else:
             return None
+    return start, stop
+
+
+def markdown_observations(path, fragment):
+    """Keep a Markdown observation with its own row or case-labelled heading."""
+    lines, _ = read_markdown(path)
+    section = markdown_section(lines, fragment)
+    if section is None:
+        return None
+    start, stop = section
     table_rows = {int(loc.rsplit(":", 1)[1]) - 1: (cols, row)
                   for cols, row, _, loc in tables(path, lines=lines)}
     def visible(value):
@@ -228,7 +239,7 @@ def native_evidence(package):
     return verified
 
 
-def check_evidence(row, report, prd, executed, expected_cases, verify_native, report_records):
+def check_evidence(row, report, prd, executed, expected_cases, verify_native, report_records, evidence_dir):
     value, ac = row["证据"], row["AC"]
     links = [one or two for one, two in LINK.findall(value)]
     if not links:
@@ -242,8 +253,9 @@ def check_evidence(row, report, prd, executed, expected_cases, verify_native, re
         if target.scheme or target.netloc or name.is_absolute():
             raise ValueError(f"证据须使用本版本内的相对链接：{link}")
         path = (report.parent / name).resolve() if target.path else report
-        if not path.is_relative_to(prd.parent) or not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"找不到本版本内的非空证据文件：{link}")
+        in_scope = path.is_relative_to(prd.parent) or (evidence_dir and path.is_relative_to(evidence_dir))
+        if not in_scope or not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"找不到本版本内的非空证据文件（可引用已登记的本轮证据目录）：{link}")
         if path.suffix.lower() in {".md", ".html", ".htm"}:
             fragment = unquote(target.fragment)
             if path.suffix.lower() == ".md":
@@ -293,6 +305,12 @@ def check(prd_path, report_path):
     covered = set()
     verify_native = native_evidence(prd_path.parent)
     report_records = report_evidence(prd_path)
+    plan_path = prd_path.with_name("acceptance-plan.json")
+    evidence_dir = None
+    if plan_path.is_file():
+        plan = read_json(plan_path)
+        if isinstance(plan, dict) and "evidence_dir" in plan:
+            evidence_dir = project_evidence(prd_path.parent, plan["evidence_dir"])
     for header, fields, _, location in tables(report_path):
         if not observation_table(header):
             continue
@@ -336,7 +354,8 @@ def check(prd_path, report_path):
             errors.append(f"{label} 原型{status}，{row['后续验证'] or '须补验'}")
         try:
             expected_cases = {ac, *CASE_ID.findall(prd[ac][0].get("可追溯测试", ""))}
-            check_evidence(row, report_path, prd_path, executed, expected_cases, verify_native, report_records)
+            check_evidence(row, report_path, prd_path, executed, expected_cases, verify_native, report_records,
+                           evidence_dir)
         except ValueError as error:
             errors.append(f"{label} {error}")
     for ac in sorted(prd.keys() - covered):

@@ -62,14 +62,16 @@ class ReleaseVerification(unittest.TestCase):
         row = dict(workflowName="unit", headSha=sha, conclusion=conclusion, status=status)
         self.ci.write_text(json.dumps([row]))
 
-    def verify(self, *extra, sha=None, success, previous=False):
+    def verify(self, *extra, sha=None, success, previous=False, required=("unit",)):
         result = subprocess.run(
             [sys.executable, str(VERIFY), "--tag", "v1.1.0", "--commit", sha or self.sha,
-             "--ci", str(self.ci), "--version-file", "package.json", "--require-workflow", "unit",
+             "--ci", str(self.ci), "--version-file", "package.json",
+             *(value for workflow in required for value in ("--require-workflow", workflow)),
              *(["--previous-tag", "v1.0.0"] if previous else []), *extra],
             cwd=self.repo, env=self.env, text=True, capture_output=True,
         )
         self.assertEqual(result.returncode == 0, success, result.stderr + result.stdout)
+        return result
 
     def test_candidate_must_include_release_version_and_current_changelog(self):
         self.verify(success=True)
@@ -161,6 +163,76 @@ class ReleaseVerification(unittest.TestCase):
             with self.subTest(records=records):
                 self.ci.write_text(json.dumps(records))
                 self.verify("--require-workflow", "integration", success=success)
+
+    def test_missing_policy_or_anonymous_ci_cannot_certify_candidate(self):
+        self.verify(required=(), success=False)
+        unit = json.loads(self.ci.read_text())[0]
+        for missing in (None, "", "  "):
+            self.ci.write_text(json.dumps([unit, dict(unit, workflowName=missing)]))
+            self.verify(success=False)
+
+    def test_pipeline_notes_belong_to_successful_run_for_same_tag_and_commit(self):
+        (self.repo / "CHANGELOG.md").unlink()
+        candidate = self.commit()
+        self.evidence(candidate)
+        run = dict(json.loads(self.ci.read_text())[0], url="https://ci.example/runs/123")
+        self.ci.write_text(json.dumps([run]))
+        notes = self.ci.with_name("notes.json")
+        exported = dict(headSha=candidate, tag="v1.1.0", workflowName="unit",
+                        url=run["url"], body="## What's changed\n- Export includes inactive orders.")
+        notes.write_text(json.dumps(exported))
+        self.verify("--generated-notes", str(notes), sha=candidate, success=True)
+        for invalid in (dict(headSha=self.old), dict(tag="v1.0.0"), dict(url="other"),
+                        dict(workflowName="unknown"), dict(body="## Heading\n- TODO"),
+                        dict(body="release {version}")):
+            with self.subTest(invalid=invalid):
+                notes.write_text(json.dumps(dict(exported, **invalid)))
+                self.verify("--generated-notes", str(notes), sha=candidate, success=False)
+        for name in ({"name": "unit"}, ["unit"]):
+            with self.subTest(workflowName=name):
+                notes.write_text(json.dumps(dict(exported, workflowName=name)))
+                result = self.verify("--generated-notes", str(notes), sha=candidate, success=False)
+                self.assertIn("有效的工作流身份", result.stderr)
+
+    def test_tag_checks_nested_candidate_and_unpublished_history_at_the_push_destination(self):
+        raw = self.repo / "packages/shop/knowledge/test/evidence/round/sample.txt"
+        raw.parent.mkdir(parents=True)
+        raw.write_text("legacy fixture")
+        exposed = self.commit()
+        self.evidence(exposed)
+        rejected = self.verify(sha=exposed, success=False)
+        self.assertIn("packages/shop/knowledge/test/evidence/", rejected.stderr)
+        raw.unlink()
+        cleaned = self.commit()
+        self.evidence(cleaned)
+        self.assertIn(exposed, self.verify(sha=cleaned, success=False).stderr)
+        pipeline_check = subprocess.run([sys.executable, "-B", VERIFY.parents[1] / "hlgit/publication.py", cleaned],
+                                        cwd=self.repo, env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(pipeline_check.returncode, 0)
+        self.assertIn(exposed, pipeline_check.stderr)
+        # The named remote's fetch and push destinations may differ.
+        push_repo = self.repo.parent / "publishing.git"
+        self.git("init", "--bare", "-q", str(push_repo))
+        self.git("remote", "set-url", "--add", "--push", "origin", str(push_repo))
+        ref = "refs/heads/published"
+        options = ("--publication-remote", "origin", "--published-ref", ref)
+        self.git("--git-dir", str(self.repo.parent / "remote.git"), "fetch", "-q", str(self.repo), exposed + ":" + ref)
+        self.git("update-ref", "refs/remotes/origin/published", exposed)
+        self.verify(*options, sha=cleaned, success=False)
+        self.git("--git-dir", str(push_repo), "fetch", "-q", str(self.repo), exposed + ":" + ref)
+        self.verify(*options, sha=cleaned, success=True)
+        self.git("--git-dir", str(push_repo), "fetch", "-q", str(self.repo), cleaned + ":refs/tags/v1.1.0")
+        self.verify(*options, "--remote", "origin", "--pipeline-tag", sha=cleaned, success=True)
+        self.git("--git-dir", str(push_repo), "update-ref", "-d", ref)
+        self.verify(*options, sha=cleaned, success=False)
+
+    def test_pipeline_tag_is_checked_at_origin_without_local_tag(self):
+        self.verify("--remote", "origin", "--pipeline-tag", success=False)
+        self.git("push", "-q", "origin", self.sha + ":refs/tags/v1.1.0")
+        self.verify("--remote", "origin", "--pipeline-tag", success=True)
+        self.verify("--remote", "origin", success=False)
+        self.git("push", "-q", "--force", "origin", self.old + ":refs/tags/v1.1.0")
+        self.verify("--remote", "origin", "--pipeline-tag", success=False)
 
     def test_local_tag_is_not_a_deployable_release(self):
         self.git("tag", "-a", "v1.1.0", self.sha, "-m", "v1.1.0")

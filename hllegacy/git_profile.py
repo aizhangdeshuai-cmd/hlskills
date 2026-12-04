@@ -53,6 +53,16 @@ def main():
             if start <= int(timestamp) < stop:
                 revisions.append(sha)
         total = len(revisions)
+        # Git presents shallow boundaries as roots even when their commit header has parents.
+        unknown = set()
+        if shallow:
+            shallow_file = git(args.root, 'rev-parse', '--path-format=absolute', '--git-path', 'shallow')
+            boundaries = Path(shallow_file.rstrip(b'\n').decode()).read_bytes().splitlines()
+            for sha in set(revisions).intersection(boundaries):
+                headers = git(args.root, 'cat-file', 'commit', sha).split(b'\n\n', 1)[0]
+                if any(line.startswith(b'parent ') for line in headers.splitlines()):
+                    unknown.add(sha)
+            revisions = [sha for sha in revisions if sha not in unknown]
         # Two NULs and a literal tag delimit commits, even for unusual filenames.
         raw = b''
         if revisions:
@@ -80,10 +90,13 @@ def main():
     print(f'\n统计时间窗 {args.since} 至 {args.until}（UTC，含首尾）。按提交者时间筛选，合并提交只计入总量。Git 识别的重命名按目标路径计一次。')
     if shallow:
         print('浅克隆，仅统计本地可见历史。')
+    if unknown:
+        print(f'窗口内有 {len(unknown)} 个浅边界提交缺少父历史，改动规模未知，仅计入全部提交。')
     print('\n| 指标 | 值 |\n|---|---:|')
-    print(f'| 全部提交 | {total} |\n| 非合并提交 | {len(sizes)} |')
+    label = '可核算的非合并提交' if unknown else '非合并提交'
+    print(f'| 全部提交 | {total} |\n| {label} | {len(sizes)} |')
     if not sizes:
-        print('\n该范围无非合并提交，平均值、中位数和占比不适用。')
+        print('\n无可核算的文件差异，不生成热点或均值。' if unknown else '\n该范围无非合并提交，平均值、中位数和占比不适用。')
         return
     print(f'| 文件改动次数 | {sum(sizes)} |\n| 单次平均文件数 | {statistics.mean(sizes):.1f} |')
     print(f'| 单次文件数中位数 | {statistics.median(sizes):g} |')

@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from acceptance_plan import check_role_observations, role_entry_paths, scenario_viewport, validate_roles
+from acceptance_plan import check_role_observations, read_json, role_entry_paths, scenario_viewport, validate_roles
 
 
 ASSERTIONS = {"expect-visible-text", "expect-hidden", "expect-disabled", "expect-enabled"}
@@ -130,7 +130,7 @@ def check_interactions(design_dir, scenarios):
         notes = local(design, "interaction-check.md").read_text(encoding="utf-8")
     except OSError as exc:
         raise ValueError(f"缺少可读的 design/interaction-check.md：{exc}") from exc
-    plan = json.loads((design.parent / "acceptance-plan.json").read_text(encoding="utf-8"))
+    plan = read_json(design.parent / "acceptance-plan.json")
     links = set(re.findall(r"\[[^\]\n]+\]\((?:\./)?(checks/[^)\n]+\.json)\)", notes))
     for case in ui:
         key = case["id"]
@@ -220,7 +220,7 @@ def run_role_step(words, session, tabs, active, design, case, record):
 
 def run_case(package, key, channel):
     design = (package / "design").resolve()
-    plan = json.loads((package / "acceptance-plan.json").read_text(encoding="utf-8"))
+    plan = read_json(package / "acceptance-plan.json")
     cases = [row for row in plan["scenarios"] if row["id"] == key]
     if len(cases) != 1 or not cases[0]["pages"] or not re.fullmatch(r"[\w.-]+", key):
         raise ValueError(f"需要唯一的界面场景：{key}")

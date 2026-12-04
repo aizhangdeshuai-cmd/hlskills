@@ -48,7 +48,7 @@ class KnowledgePathCheck(unittest.TestCase):
 
     def test_scopes_keep_only_the_documented_exceptions(self):
         for name in ["CLAUDE.md", "AGENTS.md", "knowledge/adr/README.md",
-                     "knowledge/adr/0002-paths.md", "hlkb/SKILL.md", "hlkb-hooks/SKILL.md"]:
+                     "knowledge/adr/0002-paths.md", "knowledge/test/evidence/run1/log.md", "hlkb/SKILL.md", "hlkb-hooks/SKILL.md"]:
             self.put(name, "docs/" + KB)
         for name in ["notes.py", "nested project/AGENTS.md", "knowledge/adr/unreviewed.md"]:
             self.put(name, "docs/" + KB)
@@ -61,6 +61,16 @@ class KnowledgePathCheck(unittest.TestCase):
         self.assertIn("发现 2 处", result.stdout)
         self.assertIn("knowledge/ 存在（3 个", result.stdout)
         self.assertIn(".hl/memory/ 存在（1 个", result.stdout)
+
+    def test_scan_prunes_each_nested_knowledge_evidence_directory(self):
+        self.put("packages/shop/knowledge/test/evidence/r1/note.md", "docs/" + KB)
+        report = "packages/shop/knowledge/test/reports/r1/note.md"
+        self.put(report, "docs/" + KB)
+        result = self.check("--strict")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(report, result.stdout)
+        self.assertIn("发现 1 处", result.stdout)
+        self.assertNotIn("/evidence/", result.stdout)
 
     def test_enumeration_and_read_errors_are_not_reported_as_a_clean_scan(self):
         self.put("targets.md", "ordinary file")

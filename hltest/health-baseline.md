@@ -39,8 +39,8 @@
 脚本将运行 ID、检查 ID、运行结果和提交相互核对。缺记录、结果冲突、必测项仅有其他提交的证据时，该项变为 `unverified` 并说明原因。旧观测和旧基线仍可读取，缺运行记录的历史结果按待验比较。对于明确允许复用的非必测项，保留原运行 ID、来源版本，在该行写入 `"reuse":{"for_revision":"当前候选的完整 SHA","reason":"适用范围及仍可沿用的依据"}`。再次换版时须重核适用性。
 
 ```sh
-python3 "$HLTEST_DIR/qa-score.py" knowledge/qa/observations.json --health-only --save-baseline knowledge/qa/baseline.json
-python3 "$HLTEST_DIR/qa-score.py" knowledge/qa/candidate.json --health-only --baseline knowledge/qa/baseline.json
+python3 "$HLTEST_DIR/qa-score.py" knowledge/test/reports/observations.json --health-only --save-baseline knowledge/test/reports/baseline.json
+python3 "$HLTEST_DIR/qa-score.py" knowledge/test/reports/candidate.json --health-only --baseline knowledge/test/reports/baseline.json
 ```
 
 `HLTEST_DIR` 是已加载的 hltest 目录。每个适用类别得分为其通过数除以适用检查数，再按上表权重加权并对适用权重归一。缺类别或存在未验证项时，`qa_health` 为空，输出证据缺口。必测项未通过时列在 `blocking_checks` 并返回 1；输入有误或基线不可比时返回 2。返回 0 表示输入已处理且已列明的必测项无阻碍，仍需检查覆盖范围。回归比较仅在同范围、同检查 ID、同适用性下进行。

@@ -163,6 +163,14 @@ class HandbookGate(unittest.TestCase):
         self.check('decision', doc + doc, 2, self.article+'#接手手册')
         self.check('decision', doc, 2, 'README.md')
         self.check('decision', doc, 2, 'knowledge/doc/v1/README.md')
+        manual = self.root / 'knowledge/doc/操作手册.md'
+        manual.parent.mkdir()
+        manual.write_text(doc)
+        self.check('decision', doc, target='knowledge/doc/操作手册.md')
+        raw = self.root / 'knowledge/test/evidence/手册.md'
+        raw.parent.mkdir(parents=True)
+        raw.write_text(doc)
+        self.check('decision', doc, 2, 'knowledge/test/evidence/手册.md')
         symlink = self.root / 'knowledge' / 'link.md'
         symlink.symlink_to(self.path)
         self.check('decision', doc, 2, 'knowledge/link.md')

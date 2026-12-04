@@ -3,9 +3,13 @@ import argparse
 import fcntl
 import json
 import os
-import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hlsetup"))
+from project_scope import project_root
 
 
 def save(path, data):
@@ -18,9 +22,12 @@ def save(path, data):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--off", action="store_true")
+    parser.add_argument("--root", type=Path, help="明确指定目标业务项目")
     args = parser.parse_args()
-    result = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    root = Path(result.stdout.rstrip("\n")) if result.returncode == 0 else Path.cwd()
+    try:
+        root = project_root(args.root)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     lock = os.open(root, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)

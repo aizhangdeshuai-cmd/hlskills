@@ -1,6 +1,7 @@
-"""Bind selected competitor UI requirements to evidence inside the product package."""
+"""Bind approved UI behavior to the version package and its selected local evidence."""
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 import re
 import subprocess
@@ -28,6 +29,54 @@ def artifact(root, name):
     if root not in path.parents or not path.is_file() or not path.stat().st_size:
         raise ValueError(f"包内证据缺失或为空：{name}")
     return path
+
+
+def project_evidence(root, name):
+    """Resolve a project-relative raw-evidence path for either supported version root."""
+    from version import VERSION
+    check_path(name)
+    parts = Path(name).parts
+    if len(parts) < 4 or parts[:3] != ("knowledge", "test", "evidence"):
+        raise ValueError(f"证据路径须在 knowledge/test/evidence/ 的轮次目录内：{name!r}")
+    version = root.resolve()
+    if VERSION.fullmatch(version.name) and version.parent.name == "docs":
+        project = version.parent.parent
+    elif VERSION.fullmatch(version.name) and version.parent.name == "doc" and version.parent.parent.name == "knowledge":
+        project = version.parents[2]
+    else:
+        raise ValueError(f"无法从版本目录定位项目证据：{root}")
+    path = project / name
+    if path.resolve() != path:
+        raise ValueError(f"证据路径须使用项目内的实际位置：{name}")
+    return path
+
+
+def baseline_artifact(root, name):
+    check_path(name)
+    if Path(name).parts[:3] == ("knowledge", "test", "evidence"):
+        path = project_evidence(root, name)
+        return artifact(path.parent, path.name)
+    return artifact(root, name)
+
+
+def default_screenshots(design, image_dir, pages):
+    """Map design-relative HTML paths to the originals required for this round."""
+    counts = Counter(page.stem for page in pages)
+    images = {}
+    for page in sorted(pages):
+        filename = f"screenshot-{page.stem}.png"
+        image = image_dir / page.with_name(filename)
+        legacy = design / filename
+        if image_dir == design and counts[page.stem] == 1 and not image.exists() and legacy.is_file():
+            image = legacy
+        if image_dir not in image.resolve().parents:
+            raise ValueError(f"截图路径越出证据目录：{image}")
+        images[page.as_posix()] = image
+    return images
+
+
+def screenshot_hashes(image_dir, images):
+    return {path.relative_to(image_dir).as_posix(): file_digest(path) for path in images.values()}
 
 
 def nonempty(record, fields):
@@ -178,7 +227,7 @@ def validate_reference_scope(plan, root):
 
 def baseline_file(root, case):
     ref = case["reference"]
-    baseline = artifact(root, ref["baseline"])
+    baseline = baseline_artifact(root, ref["baseline"])
     if file_digest(baseline) != ref["sha256"]:
         raise ValueError(f"{case['id']} 参考证据已变：{ref['baseline']}")
     if ref["mode"] == "manual":
@@ -247,13 +296,13 @@ def browser_differences(root, case, report, scope, *, revision=None, target=None
     pages = [artifact(root, "design/" + p) for p in case["pages"]] if kind == "prototype_match" else None
     return browser_checks().verify_report(
         report, ref["sha256"], scope=scope, tc=case["id"], revision=revision,
-        contract_path=artifact(root, ref["recipe"]), baseline_path=artifact(root, ref["baseline"]),
+        contract_path=artifact(root, ref["recipe"]), baseline_path=baseline_artifact(root, ref["baseline"]),
         target=target, prototype_pages=pages, resource_root=root / "design")
 
 
 def check_prototype_baseline(root, case, scope):
     ref = case["prototype_match"]
-    path = artifact(root, ref["baseline"])
+    path = baseline_artifact(root, ref["baseline"])
     browser = browser_checks()
     contract = artifact(root, ref["recipe"])
     baseline, recipe = browser.validate_baseline(path, ref["sha256"], contract)
@@ -278,7 +327,10 @@ def check_reference_handoff(root, plan):
         try:
             if ref["mode"] == "pending":
                 raise ValueError(f"竞品行为待证：{ref['reason']}")
-            report = artifact(root, f"design/checks/{tc}.reference/observation.json")
+            if "evidence_dir" in plan:
+                report = artifact(project_evidence(root, plan["evidence_dir"]), f"{tc}.reference/observation.json")
+            else:
+                report = artifact(root, f"design/checks/{tc}.reference/observation.json")
             if ref["mode"] == "browser":
                 issues = browser_differences(root, case, report, plan["scope"],
                                              target=artifact(root, "design/" + case["pages"][0]))

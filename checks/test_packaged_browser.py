@@ -45,10 +45,15 @@ class PackagedBrowser(unittest.TestCase):
     def setUpClass(cls):
         try:
             from playwright.sync_api import Error, sync_playwright
+        except ImportError as exc:
+            if os.environ.get("CI"):
+                raise
+            raise unittest.SkipTest(f"Playwright 无法导入：{exc}") from exc
+        try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 browser.close()
-        except (ImportError, Error) as exc:
+        except Error as exc:
             if os.environ.get("CI"):
                 raise
             raise unittest.SkipTest(f"Chromium 在当前环境不可启动：{exc}") from exc

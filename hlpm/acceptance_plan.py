@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 from case_assertions import validate_assertions
 from handoff_trace import read_markdown, tables
-from reference_evidence import artifact, validate_reference_scope
+from reference_evidence import (artifact, default_screenshots, project_evidence, screenshot_hashes,
+                                validate_reference_scope)
 
 
 SPEC_FILES = ("prd.md", "test-cases.md", "non-functional-requirements.md")
@@ -100,9 +101,18 @@ def acs(row):
     return set(values)
 
 
+def unique_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"JSON 对象含重复字段 {key!r}")
+        fields[key] = value
+    return fields
+
+
 def read_json(path):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     except (OSError, ValueError) as exc:
         raise ValueError(f"无法读取 {path}：{exc}") from exc
 
@@ -142,6 +152,10 @@ def role_entry_paths(case):
     if not case["pages"]:
         return set()
     return {urlsplit(config["entry"]).path for config in case.get("roles", {}).values()}
+
+
+def planned_pages(plan):
+    return {Path(page) for case in plan["scenarios"] for page in set(case["pages"]) | role_entry_paths(case)}
 
 
 def result_map(value, *, service=False):
@@ -321,6 +335,8 @@ def load_plan(path):
     for row in plan["sources"]:
         if row.get("cross_role") and (missing := acs(row) - role_covered):
             raise ValueError(f"{row['id']} 的跨角色约束缺少多角色 TC：" + "、".join(sorted(missing)))
+    if "evidence_dir" in plan:
+        project_evidence(Path(path).parent, plan["evidence_dir"])
     validate_reference_scope(plan, Path(path).parent)
     assertions = plan.get("case_assertions", {})
     if not isinstance(assertions, dict) or assertions.keys() - {s["id"] for s in plan["scenarios"]}:
@@ -355,7 +371,7 @@ def source_digest(plan):
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
-def handoff_seal(digest, version=3):
+def handoff_seal(digest, version=4):
     prefix = f"hlpm-v{version}"
     return prefix + " " + hashlib.sha256((prefix + "\0" + digest).encode("ascii")).hexdigest()
 
@@ -364,7 +380,7 @@ def source_format(path, plan):
     seal = path.with_name("acceptance-sources.sha256")
     digest = source_digest(plan)
     actual = seal.read_text(encoding="utf-8").strip() if seal.is_file() else ""
-    for version in (3, 2):
+    for version in (4, 3, 2):
         if actual == handoff_seal(digest, version):
             return version
     if actual == digest:
@@ -382,7 +398,8 @@ def freeze(path, renew):
     seal = path.with_name("acceptance-sources.sha256")
     if seal.exists():
         actual = seal.read_text(encoding="utf-8").strip()
-        if actual == handoff_seal(digest) or (not renew and actual in (digest, handoff_seal(digest, 2))):
+        if actual == handoff_seal(digest) or (not renew and actual in (
+                digest, handoff_seal(digest, 2), handoff_seal(digest, 3))):
             return
         if not renew:
             raise ValueError("原始约束发生变化；回核原件并记录新确认后才可用 --renew")
@@ -400,12 +417,24 @@ def freeze(path, renew):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["freeze-sources"])
+    parser.add_argument("action", choices=["freeze-sources", "screenshot-hashes"])
     parser.add_argument("plan", type=Path)
     parser.add_argument("--renew", action="store_true", help="已复核并重新确认本次来源变更")
     args = parser.parse_args()
     try:
-        freeze(args.plan, args.renew)
+        if args.action == "screenshot-hashes":
+            if args.renew:
+                parser.error("--renew 仅用于重新确认来源")
+            root = args.plan.resolve().parent
+            plan = load_plan(args.plan)
+            design = root / "design"
+            directory = project_evidence(root, plan["evidence_dir"]) if "evidence_dir" in plan else design
+            images = default_screenshots(design, directory, planned_pages(plan))
+            if not images:
+                raise ValueError("本计划没有须提供默认截图的页面")
+            print(json.dumps({"screenshot_sha256": screenshot_hashes(directory, images)}, ensure_ascii=False, indent=2))
+        else:
+            freeze(args.plan, args.renew)
+            print("原始约束已登记")
     except (ValueError, OSError) as error:
         parser.exit(1, str(error) + "\n")
-    print("原始约束已登记")

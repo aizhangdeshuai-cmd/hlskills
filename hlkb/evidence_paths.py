@@ -24,6 +24,8 @@ def project_file(sources, name):
             or lower in blocked_names or lower.startswith('.env.')
             or part.suffix.casefold() in {'.pem', '.key', '.p12', '.pfx', '.jks'}):
         raise ValueError('须引用项目内非敏感的实际文件')
+    if label and not sources[label].is_dir():
+        raise ValueError(f'证据根 {label!r} 的目录不存在或不是目录')
     path = sources[label] / part
     if path.resolve(strict=True) != path or not path.is_file():
         raise ValueError('须引用项目内普通文件，路径不能含符号链接')
@@ -68,9 +70,6 @@ def evidence_sources(root, overrides):
             raise ValueError('--source 须指向本地实际目录')
         explicit.add(label)
         sources[label] = selected_root.resolve(strict=True)
-    for label, location in sources.items():
-        if not location.is_dir():
-            raise ValueError(f'证据根 {label!r} 的目录不存在或不是目录')
     return sources
 
 

@@ -20,7 +20,7 @@ cd -- "${root:-.}" || exit 2
 # 只将每批命中次数写入临时文件，诊断直接输出到终端。
 counts=$(mktemp "${TMPDIR:-/tmp}/hlkb-path-counts.XXXXXXXX") || exit 2
 trap 'rm -f -- "$counts"' EXIT
-if ! find . -name .git -prune -o -type f \
+if ! find . \( -name .git -o -path '*/knowledge/test/evidence' \) -prune -o -type f \
     \( -name '*.md' -o -name '*.java' -o -name '*.ts' -o -name '*.tsx' \
        -o -name '*.js' -o -name '*.py' -o -name '*.json' -o -name '*.yml' -o -name '*.yaml' \) \
     ! -path './CLAUDE.md' ! -path './AGENTS.md' ! -path './knowledge/adr/README.md' \
@@ -50,7 +50,7 @@ hits=$(awk '{ n += $1 } END { print n + 0 }' "$counts") || exit 2
 for directory in knowledge .hl/memory; do
   if [[ -d "$directory" ]]; then
     # Count records without depending on newlines in filenames.
-    files=$(find "$directory" -type f -name '*.md' -exec printf '.%.0s' {} + | wc -c) || exit 2
+    files=$(find "$directory" \( -path knowledge/test/evidence -o -path '*/knowledge/test/evidence' \) -prune -o -type f -name '*.md' -exec printf '.%.0s' {} + | wc -c) || exit 2
     echo "$directory/ 存在（$((files)) 个 Markdown 文件）"
     if [[ "$directory" == knowledge && ! -f knowledge/README.md ]]; then
       echo "提示：knowledge/README.md 总目录索引缺失"

@@ -9,7 +9,7 @@ description: 一键把"代码改动→knowledge/ 同步"的 PreToolUse+PostToolU
 
 > ## ⚠️ 能力边界声明(先读)
 >
-> 本技能**只在 Claude Code 真生效** —— PreToolUse 阻断靠 harness 真实执行 `exit 2 + stderr`,PostToolUse 提示靠 harness 真实执行 stdout。Codex CLI / Cursor **不解析 hooks**（见根 README「平台支持分级」小节）,需要走 `AGENTS.md` 铁律。
+> 本技能**只在 Claude Code 真生效** —— PreToolUse 阻断靠 harness 真实执行 `exit 2 + stderr`,PostToolUse 提示通过结构化 `hookSpecificOutput.additionalContext` 传给 Claude。Codex CLI / Cursor **不解析 hooks**（见根 README「平台支持分级」小节）,需要走 `AGENTS.md` 铁律。
 >
 > 配套项目内 `<项目>/CLAUDE.md` 写铁律才能提升 Agent 自觉率,否则 hook 兜底兜不住漏掉的(架构决策/术语新增/状态机变化,这些 hook 模式匹配不到)。
 
@@ -28,7 +28,7 @@ description: 一键把"代码改动→knowledge/ 同步"的 PreToolUse+PostToolU
 ## 通用纪律
 
 - **能力边界靠声明,不靠"绝对"措辞**:本技能阻断**只对 git commit 真生效**;Agent 写完代码忘同步,**PostToolUse 只能提示**,不能拦
-- **可绕过路径保留**:`git commit --no-verify` 或 commit message 加 `[skip-kb-sync]` 都放行,不堵死紧急修复
+- **可绕过路径保留**:`git commit --no-verify` 或 commit message 加 `[skip-kb-sync]` 仅跳过知识同步；原始证据仍须留在本地
 - **哨兵文件防误伤**:只在放了 `.hlskills` 或已存在 `knowledge/` 的项目里启用 —— **其他项目零干扰**
 
 ---
@@ -38,7 +38,7 @@ description: 一键把"代码改动→knowledge/ 同步"的 PreToolUse+PostToolU
 ## 流程(3 步)
 
 以下命令中的 `HLKB_HOOKS_DIR` 是本次加载的 `hlkb-hooks/SKILL.md` 所在的真实目录。先从技能路径确定该目录，再运行命令。
-安装前确认 `python3` 和 `jq` 可用；PreToolUse 使用 Python，PostToolUse 的文件路径提示使用 `jq` 读取事件。缺少 `jq` 时不要把安装结果当作已启用完整提示。
+安装及两种事件处理器均使用 `python3`。默认从 Git 推导项目根，跨过子项目清单或推导到主目录、文件系统根时会停止。安装、预览和卸载都支持 `--root "$PROJECT"` 明确指定业务目录。绑定路径随本地配置保存，移动项目后重新安装。
 
 ### 第 1 步:装
 
@@ -55,8 +55,8 @@ bash "$HLKB_HOOKS_DIR/install.sh" --preset=java
 1. 缺少哨兵时创建带安装器标记的 `.hlskills`；保留原有哨兵
 2. 已有设置首次改写前备份为 `.claude/settings.local.json.hlkb-hooks.bak`，已有备份保留
 3. 保留原事件和处理器，追加带归属标记的 hooks(具体正则见 `presets.json` 当前选中的 preset,本节只列 default):
-   - **PreToolUse(Bash)** ── `git commit` 时按完整路径读取 `git diff --cached --name-only -z`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi 改动但没对应 `knowledge/api|tests` 条目 → exit 2 阻断
-   - **PostToolUse(Write|Edit|MultiEdit)** ── 改完文件立即 stdout 提示「🔔 接口/数据库/枚举/错误码/测试 请同步 knowledge/」
+   - **PreToolUse(Bash)** ── `git commit` 时按完整路径读取 `git diff --cached --name-only -z`,若有 src/api|controllers|routes|endpoints|hlpm|hldev|hlapi 改动但没对应 `knowledge/api/` 或 `knowledge/test/cases/` 条目（兼容旧 `knowledge/tests/`） → exit 2 阻断
+   - **PostToolUse(Write|Edit|MultiEdit)** ── 改完文件通过结构化上下文提示「🔔 接口/数据库/枚举/错误码/测试 请同步 knowledge/」
 
 ### 第 2 步:验证
 
@@ -85,7 +85,7 @@ rm src/api/_tmp_kb_test.md
 # 改完代码,Claude Code 自动 PostToolUse 提示「🔔 同步知识库」
 # → Agent 自觉同步 → git commit → hook 看到 src/** + knowledge/** 一起,放行
 
-# 紧急跳过
+# 紧急跳过知识同步检查
 git commit --no-verify -m "hotfix"
 # 或
 git commit -m "hotfix [skip-kb-sync]"
@@ -104,8 +104,9 @@ bash "$HLKB_HOOKS_DIR/install.sh" --dry-run
 | 关卡 | 触发 | 后果 |
 |---|---|---|
 | `git commit` 漏同步 | PreToolUse exit 2 + stderr | commit 失败,harness 把 stderr 反馈给 Agent |
-| 改关键文件(接口/db/枚举/错误/测试) | PostToolUse stdout 提示 | Agent 看到提示,自觉同步 |
-| `--no-verify` 或 `[skip-kb-sync]` | PreToolUse 直接 exit 0 | 放行(显式选择,记录在 commit message) |
+| 改关键文件(接口/db/枚举/错误/测试) | PostToolUse additionalContext 提示 | Agent 看到提示,自觉同步 |
+| 候选新增或修改 `knowledge/test/evidence/` 下的原始材料 | PreToolUse exit 2 | 保留工作文件和用户原暂存状态，单独准备可提交内容。已获授权停止跟踪时，候选仅删除原件的索引记录可通过。 |
+| `--no-verify` 或 `[skip-kb-sync]` | 跳过知识同步 | 仍检查原始测试证据。 |
 | 无 `.hlskills` / 无 `knowledge/` | PreToolUse exit 0 | 不启用(非 hlskills 项目零干扰) |
 | Codex / Cursor 平台 | 无 hook 解析 | 无效,改用 `AGENTS.md` 铁律 |
 
@@ -113,9 +114,11 @@ bash "$HLKB_HOOKS_DIR/install.sh" --dry-run
 
 ## 模式匹配规则(可调)
 
-选择 `default`（通用）、`java`（Spring Boot）或 `ehr`（项目专用）。具体规则读取 [presets.json](presets.json) 中所选预设的 `patterns`：`root_dirs` 定义目录范围，分类的 `*_globs` 匹配代码路径，对应的 `sync_*_dir` 指定应同步的知识目录。
+选择 `default`（通用）、`java`（Spring Boot）或 `ehr`（项目专用）。编辑后和提交前检查使用同一套项目相对路径与分类。内置预设包括 `apps/`、`packages/` 的多包布局。每个文件独立判断所属分类。内置预设的测试匹配优先于所在的业务目录，例如 `src/models/order.test.ts`、`src/api/order.spec.ts` 与 `tests/test_orders.py` 均同步测试用例。具体规则读取 [presets.json](presets.json) 中所选预设的 `patterns`：`root_dirs` 定义目录范围，分类的 `*_globs` 匹配代码路径，对应的 `sync_*_dir` 指定应同步的知识目录。
 
-项目特有匹配放入专用预设。可用 `bash "$HLKB_HOOKS_DIR/install.sh" --preset=/path/to/my-preset.json` 安装自定义配置。修改预设后以同一选项重新运行安装器。
+测试改动同步按模块维护的 `knowledge/test/cases/`；旧项目可沿用 `knowledge/tests/`。测试准入退出规范归入 `knowledge/test/standards/`，每轮结果归入 `knowledge/test/reports/`；本地 `knowledge/test/evidence/` 不计作同步条目。
+
+项目特有匹配放入专用预设。可用 `bash "$HLKB_HOOKS_DIR/install.sh" --preset=/path/to/my-preset.json` 安装自定义配置。自定义配置沿用 API、数据库、枚举、错误、测试的匹配顺序。修改预设后以同一选项重新运行安装器。
 
 ## 路径验证工具:verify-paths.sh
 
@@ -140,7 +143,7 @@ bash hlkb-hooks/verify-paths.sh . --strict
 | 2 | `src/knowledge/` 笔误(知识库塞 src) | 默认警告，严格模式失败 |
 | 3 | `docs/knowledge/` 笔误(迁到 docs 子目录) | 默认警告，严格模式失败 |
 | 4 | `.knowledge/` 笔误(npm 风格误用) | 默认警告，严格模式失败 |
-| 5 | `knowledge/` 真路径存在(13 类知识库归处) | 仅警告 |
+| 5 | `knowledge/` 真路径存在(项目知识库) | 仅警告 |
 | 6 | `.hl/memory/` 项目记忆保留(避免误伤真路径) | 仅信息 |
 
 **排除规则**(避免误报):
@@ -179,7 +182,7 @@ bash hlkb-hooks/verify-paths.sh . --strict
 
 | 项 | `hlkb`(项目知识库 SOP) | `hlkb-hooks`(本技能) |
 |---|---|---|
-| 职责 | 定义 13 类知识库 / 同步触发矩阵 / 模板 | 把触发矩阵**机械化**进 hooks |
+| 职责 | 定义知识目录、同步触发矩阵与模板 | 把触发矩阵**机械化**进 hooks |
 | 形式 | Markdown 文档 | `install.sh` + 真实 hooks |
 | 调用 | `Skill hlkb` | `Skill hlkb-hooks` + `bash install.sh` |
 | 配套 | 自己 | 引用 hlkb 的同步触发矩阵 |

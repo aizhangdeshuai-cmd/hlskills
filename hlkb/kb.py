@@ -16,20 +16,24 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 if __package__:
     from .glossary import VERSION, expand_query, query_spans
+    from .layout import POINTER_LINE, pointer_entry, pointer_file, pointer_target, private_or_snapshot
     from .project import project_setup
-    from .source_check import check_sources, issues_for_lines, markdown_lines
+    from .source_check import check_sources, issues_for_lines, markdown_lines, reference_definitions, visible_lines
 else:
     # The CLI is also launched with runpy.run_path by embedded hosts.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from glossary import VERSION, expand_query, query_spans
+    from layout import POINTER_LINE, pointer_entry, pointer_file, pointer_target, private_or_snapshot
     from project import project_setup
-    from source_check import check_sources, issues_for_lines, markdown_lines
+    from source_check import check_sources, issues_for_lines, markdown_lines, reference_definitions, visible_lines
 
 
 SEARCH_CHARS = 1100
 READ_CHARS = 2000
 TRUNCATED = '…（已截断）'
 GLOSSARY = 'knowledge/glossary.md'
+HANDOFF_INDEX = 'knowledge/doc/prd.md'
+LEGACY_INDEX = 'knowledge/prd.md'
 RECORD_START = re.compile(r'^\s*(?:[-*+]\s+|\d+[.)]\s+)?[*`]*((?:[a-z]+-)+)(\d+)(?![a-z0-9_-])', re.I)
 
 
@@ -39,10 +43,13 @@ def markdown_files(base):
         directory = pending.pop()
         with os.scandir(directory) as entries:
             for entry in entries:
-                if entry.name.startswith('.') or (directory == base and entry.name.casefold() == 'doc'):
+                name = entry.name.casefold()
+                if name.startswith('.'):
                     continue
                 if entry.is_dir(follow_symlinks=False):
-                    pending.append(Path(entry.path))
+                    path = Path(entry.path)
+                    if base.name != 'knowledge' or not private_or_snapshot(path.relative_to(base)):
+                        pending.append(path)
                 elif entry.name.lower().endswith('.md') and entry.is_file(follow_symlinks=False):
                     stat = entry.stat(follow_symlinks=False)
                     # Previous stamps indexed raw comments. Refresh those rows in place once.
@@ -216,7 +223,7 @@ def table_rows(lines):
     return rows
 
 
-def section_hits(path, body, words, phrase, *, handoff=False, aliases=None):
+def section_hits(path, body, words, phrase, *, handoff=False, aliases=None, pointer=None):
     versions = {w: re.compile(r'(?<![a-z0-9])' + re.escape(w) + r'(?![a-z0-9]|\.\d)')
                 for w in words if VERSION.fullmatch(w)}
 
@@ -274,6 +281,11 @@ def section_hits(path, body, words, phrase, *, handoff=False, aliases=None):
             if not line:
                 continue
             number = offset + index + 1
+            current = pointer == (path, number)
+            if current:
+                state = '现行'
+            elif pointer and pointer[0] == HANDOFF_INDEX and path == LEGACY_INDEX and POINTER_LINE.fullmatch(line):
+                state = '历史/已失效'
             if first is None:
                 first = number, f'[{"交接稿 · " if handoff else ""}{state}] {excerpt(line)}'
             folded = line.casefold()
@@ -305,8 +317,8 @@ def section_hits(path, body, words, phrase, *, handoff=False, aliases=None):
             primary = handoff and Path(path).name in ('prd.md', 'test-cases.md')
             covered = len(contextual | path_terms)
             complete = covered == len(words)
-            score = (complete, len(contextual), covered, len(matched(subject)), int(primary),
-                     named_versions, STATUS_RANK.get(state, -1), len(hits),
+            score = (complete, int(current and '当前交接包' in phrase), len(contextual), covered,
+                     len(matched(subject)), int(primary), named_versions, STATUS_RANK.get(state, -1), len(hits),
                      int(not heading), int(phrase in folded), sum(map(len, hits)))
             if state in best and score <= best[state][0]:
                 continue
@@ -333,10 +345,10 @@ def section_hits(path, body, words, phrase, *, handoff=False, aliases=None):
             yield tuple(-part for part in score), path, number, snippet
     if not any_hit and first and len(path_terms) == len(words):
         number, snippet = first
-        yield (0, 0, -len(path_terms), 0, 0, 0, 0, 0, 0, 0, 0), path, number, '[仅路径命中] ' + snippet
+        yield (0, 0, 0, -len(path_terms), 0, 0, 0, 0, 0, 0, 0, 0), path, number, '[仅路径命中] ' + snippet
 
 
-def query_hits(db, fts, words, phrase, limit, *, handoff=False, aliases=None, prefer_body=False):
+def query_hits(db, fts, words, phrase, limit, *, handoff=False, aliases=None, prefer_body=False, pointer=None):
     conditions = []
     params = []
     scan_groups = []
@@ -363,7 +375,7 @@ def query_hits(db, fts, words, phrase, limit, *, handoff=False, aliases=None, pr
     sql = 'SELECT path, body FROM terms JOIN docs ON docs.rowid=terms.rowid WHERE '
     rows = db.execute(sql + ' AND '.join(conditions), params)
     hits = (hit for path, body in rows
-            for hit in section_hits(path, body, words, phrase, handoff=handoff, aliases=aliases))
+            for hit in section_hits(path, body, words, phrase, handoff=handoff, aliases=aliases, pointer=pointer))
     # Keep the dictionary as a fallback without letting it hide literal body hits below --limit.
     key = (lambda hit: (hit[1] == GLOSSARY, hit)) if prefer_body else None
     return heapq.nsmallest(limit, hits, key=key)
@@ -375,13 +387,20 @@ def matches(db, base, project, fts, words, phrase, limit):
     handoff = base != project / 'knowledge'
     if handoff:
         return query_hits(db, fts, words, phrase, limit, handoff=True)
+    index = db.execute('SELECT path, body FROM docs WHERE path IN (?, ?) ORDER BY path = ? DESC LIMIT 1',
+                       (HANDOFF_INDEX, LEGACY_INDEX, HANDOFF_INDEX)).fetchone()
+    pointer = None
+    if index:
+        path, body = index
+        selection = pointer_entry(body, path == LEGACY_INDEX)
+        pointer = (path, selection[0] if selection else None)
     row = db.execute('SELECT body FROM docs WHERE path=?', (GLOSSARY,)).fetchone()
     groups = expand_query(row[0], phrase) if row else {}
     # A registered multi-word name is a single condition in both passes.
-    hits = query_hits(db, fts, groups or words, phrase, limit, prefer_body=bool(groups))
+    hits = query_hits(db, fts, groups or words, phrase, limit, prefer_body=bool(groups), pointer=pointer)
     if groups and (not hits or hits[0][1] == GLOSSARY or hits[0][0][0] == 0):
         aliases = {word: names for word, names in groups.items() if len(names) > 1}
-        expanded = query_hits(db, fts, groups, phrase, limit, aliases=aliases)
+        expanded = query_hits(db, fts, groups, phrase, limit, aliases=aliases, pointer=pointer)
         if expanded and (not hits or hits[0][1] == GLOSSARY or expanded[0][0] < hits[0][0]):
             hits = expanded
     return flag_missing_sources(db, project, hits)
@@ -396,6 +415,7 @@ def flag_missing_sources(db, project, hits):
         by_path.setdefault(path, set()).add(line)
     for path, wanted in by_path.items():
         body, = db.execute('SELECT body FROM docs WHERE path = ?', (path,)).fetchone()
+        definitions = reference_definitions(visible_lines(enumerate(body.splitlines(), 1)))
         for _, _, offset, block in sections(body):
             lines = {n for n in wanted if offset < n <= offset + len(block)}
             if not lines:
@@ -403,7 +423,7 @@ def flag_missing_sources(db, project, hits):
             rows = table_rows(block)
             candidates = ((offset + i + 1, text) for i, text in enumerate(block)
                           if i not in rows or offset + i + 1 in lines)
-            checked = issues_for_lines(project, project / path, candidates, counts=counts)
+            checked = issues_for_lines(project, project / path, candidates, counts=counts, definitions=definitions)
             for number, reference, reason in checked:
                 # Table rows are independent records. A broken citation in another row
                 # does not invalidate this row's rule.
@@ -496,8 +516,8 @@ def print_excerpt(rows, budget):
 def read(base, project, relative, start, count):
     part = Path(relative)
     scope = base.relative_to(project)
-    if (not part.is_relative_to(scope) or (scope == Path('knowledge') and len(part.parts) > 1
-            and part.parts[1].casefold() == 'doc') or part.suffix.lower() != '.md'
+    if (not part.is_relative_to(scope) or (scope == Path('knowledge') and private_or_snapshot(part.relative_to(scope)))
+            or part.suffix.lower() != '.md'
             or any(p.startswith('.') for p in part.parts)):
         raise ValueError('请选择本次查询范围内的 Markdown 条目')
     path = project / part
@@ -517,16 +537,9 @@ def handoff_directory(project, selector):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'hlpm'))
     from version import discover, resolve_version
     if selector == 'current':
-        from handoff_trace import read_markdown
-        index = project / 'knowledge/prd.md'
-        if index.resolve() != index or not index.is_file():
-            raise ValueError('缺少 knowledge/prd.md 的当前交接包指针，可用 --handoff 指定版本目录')
-        lines, _ = read_markdown(index, parse_declaration=False)
-        links = re.findall(r'^\[当前交接包\]\(([^)\n]*)\)[ \t]*$', '\n'.join(lines), re.M)
-        if len(links) != 1 or not re.fullmatch(r'(?:doc/|\.\./docs/)v[1-9]\d*/prd\.md', links[0]):
-            raise ValueError('请在 knowledge/prd.md 单独一行标出唯一的 [当前交接包](doc/vN/prd.md)，或用 --handoff 指定版本目录')
-        target = (index.parent / links[0]).resolve(strict=True)
-        source_dir = (index.parent / links[0]).parent
+        pointer = pointer_target(project, pointer_file(project))
+        target = pointer.resolve(strict=True)
+        source_dir = pointer.parent
         package = resolve_version(project, discover(project), str(source_dir))
         if target != package / 'prd.md' or not target.is_file() or (source_dir / 'prd.md').is_symlink():
             raise ValueError('当前交接包指针须指向版本内实际的 prd.md')

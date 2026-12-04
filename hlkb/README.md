@@ -2,6 +2,24 @@
 
 `knowledge/` 下的 Markdown 随项目保存。其他人或新会话拿到同一版本的仓库后，可以用相同的术语检索到相同的原文。检索器随技能分发，使用 Python 3 标准库。已有 Markdown 可以直接查询，无需迁移、调用模型或手动刷新索引。
 
+## 知识库目录
+
+在目标项目运行 `kb.py --root "$PROJECT" init-project --add knowledge`。新库的 `knowledge/README.md` 列出各分类入口、负责人和现行版本。显式升级在旧索引末尾补充缺少的分类和维护字段，已有入口可按原链接打开。已登记的负责人和现行版本沿用原值，缺项分别标为“待指定”和“待确认”。重跑时保留旧索引和业务材料原文。新需求索引缺失或空白时，从旧索引接续现行交接包指针。
+
+| 路径（相对 `knowledge/`） | 保存内容 |
+|---|---|
+| `glossary.md` | 业务术语、别名和代码名称 |
+| `doc/prd.md`、`doc/user/`、`doc/vN/` | 跨版本需求索引与当前交接包指针、用户操作手册、真实第 N 版的技术方案、PRD、原型、用例及交接材料 |
+| `standards/`、`design/` | 编码、接口、数据、安全、提交规范和项目示例，以及设计规范 |
+| `architecture/`、`security/`、`pitfalls/` | 系统边界、模块、依赖和数据流；角色权限、敏感数据和审计；故障与修复经验 |
+| `test/` | 测试资料入口。规范和准入退出条件在 `standards/`，按模块维护的全部用例在 `cases/`，每轮报告与验收结论在 `reports/`，原始截图、录屏等本地证据在 `evidence/` |
+| `api/`、`db/`、`enums/`、`adr/`、`state-machines/`、`error-codes/` | 接口、数据、枚举、架构决策、状态机与错误码 |
+| `events/`、`integrations/`、`ops/`、`releases/` | 事件、外部集成、运维与发布复盘 |
+
+普通检索覆盖现行需求索引、用户手册、规范、用例库与正式报告。旧库中直接位于 `doc/` 或其非版本子目录的手册可按原路径检索、读取和核对来源。按真实包的版本验收时使用 `--handoff`。查“当前交接包”会优先返回生效索引中的指针。迁移后的旧指针标为历史，旧索引中的业务记录仍可按原词检索。
+
+原始证据存放在本地 `test/evidence/`。初始化将 `/test/evidence/` 追加到 `knowledge/.gitignore`，保留原有规则。在 Git 工作树内，`check-project` 对已有库做只读检查，显式建库后也运行同一检查。 `knowledge.evidence` 报告目录的有效忽略状态，以及已跟踪或仍可暂存的原件。 `knowledge.delivery.ignored` 列出被忽略的正式首页、分类 Markdown 和测试报告 JSON，并指出生效规则。任一项冲突返回 2，项目文件和 Git 暂存区保留用户已有的选择。新检出中，本地证据目录可以在首次取证时创建。
+
 ## 查找和核对
 
 `HLKB` 指技能目录（内含 `kb.py`），`PROJECT` 指要查询的项目根目录。下面演示在项目根运行命令，把第一行的示例目录换成技能实际位置。
@@ -22,15 +40,15 @@ python3 "$HLKB/kb.py" --root "$PROJECT" read knowledge/error-codes/README.md 27 
 
 检索结合标题、命中行和相邻正文排序，表格逐行匹配。显式状态优先于父章节，表内“计划”“待核”和自定义状态保留各自的标签。“与现行规则的差异”这类标题沿用父级状态。普通检索和交接检索都按完整编号查 BL、AC、TC，忽略 HTML 注释内的草稿。登记用的 `hllegacy:api` 或 `REG-…` 可按标识精确定位。默认最多返回 3 条、1,100 个字符，`read` 单次最多 2,000 个字符。普通搜索在命中位置提示失效的本地证据。
 
-查旧规则可加入版本词，如 `v1 退款 超时`。日常检索跳过 `knowledge/doc/`。按验收编号查询时，用[交接包查询](SKILL.md#找回知识)的 `--handoff` 选择当前或指定的历史包，交接包按输入的原词检索。
+查旧规则可加入版本词，如 `v1 退款 超时`。日常检索跳过版本目录和本地原始测试证据。按验收编号查询时，用[交接包查询](SKILL.md#找回知识)的 `--handoff` 选择当前或指定的历史包，交接包按输入的原词检索。
 
 每个项目的索引都可从 Markdown 重建。设置了 `XDG_CACHE_HOME` 时使用其下的 `hlkb/`，否则使用系统用户缓存。受限宿主写不了默认位置时，会尝试当前用户的私有临时目录，供后续查询复用。可用位置均无法写入时，命令会提示并在内存中检索。
 
 ## 来源复核
 
-在知识条目中链接能验证结论的文件。例如在 `knowledge/leave.md` 里写 `[年假结转实现](../src/annual_leave.py#L27-L32)`。Markdown 相对链接从条目所在目录解析。正文中的源码引用也可写成从项目根起算的 `src/annual_leave.py:27` 或“来源 src/annual_leave.py L27”。范围内的本地文件、行号和引用位置可由各宿主运行同一条命令检查。
+在知识条目中链接能验证结论的文件。例如在 `knowledge/leave.md` 里写 `[年假结转实现](../src/annual_leave.py#L27-L32)`。行内链接和引用式链接都从条目所在目录解析。引用定义可放在后续章节，诊断指向使用该链接的正文行。正文中的源码引用也可写成从项目根起算的 `src/annual_leave.py:27` 或“来源 src/annual_leave.py L27”。范围内的本地文件、行号和引用位置可由各宿主运行同一条命令检查。
 
-引用 PRD 时可将章节写在文件路径后面，如 `knowledge/doc/v3/prd.md` §12 BL-12。旧模板把章节写进同一对反引号的条目也会核对文件，条款内容仍需回读。hllegacy 归档的 `client//src/leave.ts:12#approve` 复用 `knowledge/hllegacy-sources.json` 中的项目内映射。证据保存在项目外时，本次复核可显式传入 `check-sources --source client=/实际仓库路径`。使用 `--since` 时项目提交只覆盖项目内的变化，外仓版本会单列待复核。
+引用 PRD 时可将章节写在文件路径后面，如 `knowledge/doc/v3/prd.md` §12 BL-12。旧模板把章节写进同一对反引号的条目也会核对文件，条款内容仍需回读。hllegacy 归档的 `client//src/leave.ts:12#approve` 复用 `knowledge/hllegacy-sources.json` 中的项目内映射。单个别名目录未恢复时，实际使用它的条目会列为待复核，其他条目可继续校验。证据保存在项目外时，本次复核可显式传入 `check-sources --source client=/实际仓库路径`。使用 `--since` 时项目提交只覆盖项目内的变化，外仓版本会单列待复核。
 
 ```sh
 python3 "$HLKB/kb.py" --root "$PROJECT" check-sources
@@ -49,21 +67,21 @@ python3 "$HLKB/kb.py" --root "$PROJECT" check-sources --since "$VERIFIED_COMMIT"
 - **分层开发规范**写在对应模块或已有技术设计条目中。跨模块共用的规则只存一份，各动作链接该节。保留已批准约束、工具强制项及观察到的惯例各自的依据。
 - **规范冲突**在受影响规则旁用独立小节记录。尚无处置决定时，以“冲突主题（待裁决）”作标题，保留双方来源与确认途径。裁决后原位更新处置、批准依据和生效范围。
 
-动作没有合适主条目时，可复用已有的 `knowledge/tests/` 存放模块条目。现有目录都不适合时，直接使用 `knowledge/README.md` 的命名小节。首次建库也从这个文件开始。保存后按业务动作、代码符号、层名或规则名执行普通 `search` 并 `read` 回原文，核对改点、验证依据及冲突状态。
+动作没有合适主条目时，可在 `knowledge/test/cases/` 维护模块用例，跨模块开发规范写入 `knowledge/standards/`。现有目录都不适合时，直接使用 `knowledge/README.md` 的命名小节。首次建库也从这个文件开始。保存后按业务动作、代码符号、层名或规则名执行普通 `search` 并 `read` 回原文，核对改点、验证依据及冲突状态。
 
 ## 接收旧项目交付物
 
-完整接手包含九个逻辑章节，可以分布于现有技术设计、接口、数据库、设计规范或质量条目。先按业务名和代码符号查找已有正文，把[对应类型标记和核验字段](../hllegacy/verification.md)加在原处。每类保留一个验收入口，其他已有模块明细可通过链接继续维护。找不到主条目时用 `knowledge/README.md` 的命名小节，首次建库也可只用这一份文件。给已有截图、报告和原始记录写引用。
+完整接手包含九个逻辑章节，可以分布于现有技术设计、接口、数据库、设计规范或质量条目。先按业务名和代码符号查找已有正文，把[对应类型标记和核验字段](../hllegacy/verification.md)加在原处。每类保留一个验收入口，其他已有模块明细可通过链接继续维护。找不到主条目时用 `knowledge/README.md` 的命名小节，相应模块有现成分类时在根索引标出入口。给已有截图、报告和原始记录写引用。
 
 归档后从目标项目运行全量或单项检查。新交接按[实测对照与证据移交](../hllegacy/verification.md#实测对照与证据移交)核验。任务速查链接到唯一修改清单，并给出首条复验命令。将可共享的采集记录随项目携带，多个证据根可用项目内相对目录绑定。另起一次普通 `search` 找回业务词、规则名或 `hllegacy:api` 类别标记，按行 `read` 核对适用版本与结论。交接列出实际文件和标题、机器结果、人工复核及未完成项。
 
 ## 同步触发表
 
-下列路径均相对于项目根下的 `knowledge/`。新项目先在 `README.md` 标出已有类别和常用入口。沿用既有条目的路径、编号和标题，有新模块时再加条目或目录链接。只打开本次变更需要的模板。
+下列路径均相对于项目根下的 `knowledge/`。初始化后在 `README.md` 补上已确认的负责人和现行版本。沿用既有条目的路径、编号和标题，有新模块时再加条目或目录链接。只打开本次变更需要的模板。
 
 | 变更 | 写入位置 | 内容与模板 |
 |---|---|---|
-| 产品包交付 | `prd.md` | 产品段步骤 12 归集 BL、AC、生效版本和对应包，标明待实现项 |
+| 产品包交付 | `doc/prd.md` | 产品段步骤 12 归集 BL、AC、生效版本和对应包，标明待实现项 |
 | 新术语或别名 | `glossary.md` | 标准名称、别名、定义与代码命名。[术语模板](templates/glossary.md) |
 | 接口契约 | `api/{module}.md` | 路径、方法、权限、输入、输出与错误。[接口模板](templates/api.md) |
 | DDL、索引或外键 | `db/{table}.md` | 核对迁移，关系有变时更新 `db/er-diagram.md`。[表模板](templates/db-table.md) · [ER 图模板](templates/er-diagram.md) |
@@ -71,11 +89,11 @@ python3 "$HLKB/kb.py" --root "$PROJECT" check-sources --since "$VERIFIED_COMMIT"
 | 状态转换 | `state-machines/{entity}.md` | 事件、前置条件及可达状态。[状态机模板](templates/state-machine.md) |
 | 枚举值 | `enums/{enum}.md` | 枚举值、定义、来源及写入方。[枚举模板](templates/enum.md) |
 | 错误码 | `error-codes/README.md` | 使用精确错误码、触发条件和处理方式。[错误码模板](templates/error-code.md) |
-| 依赖 | `dependencies/README.md` | 实际版本、用途及约束，核对项目依赖清单。[依赖模板](templates/dependency.md) |
-| 环境变量 | `env-vars/README.md` | 名称、用途及环境差异，示例使用占位符。[环境变量模板](templates/env-var.md) |
-| 验收用例、代码测试 | `tests/{module}.md` | 关联 AC、测试代码路径、执行证据及版本。[测试模板](templates/code-tests.md) |
+| 依赖 | `architecture/dependencies.md` | 实际版本、用途及约束，核对项目依赖清单。[依赖模板](templates/dependency.md) |
+| 环境变量 | `ops/env-vars.md` | 名称、用途及环境差异，示例使用占位符。[环境变量模板](templates/env-var.md) |
+| 验收用例、代码测试 | `test/cases/{module}.md` | 关联 AC、测试代码路径、执行证据及版本。[测试模板](templates/code-tests.md) |
 | 已修复缺陷 | `pitfalls/{slug}.md` | hlbug 步骤 14 写触发条件、根因、修复及验证。[踩坑模板](templates/pitfall.md) |
-| 版本复盘 | `retro/{包相对路径}.md` | 产品段步骤 12.5、开发段交付后步骤 15.5 续写同一包。历史包 `docs/v7` 与新包 `knowledge/doc/v7` 各有独立条目。[包身份与历史归属](../hlpm/path-conventions.md#022-包身份与复盘) |
+| 版本复盘 | `releases/{包相对路径}.md` | 产品段步骤 12.5、开发段交付后步骤 15.5 续写同一包。历史包 `docs/v7` 与新包 `knowledge/doc/v7` 各有独立条目。[包身份与历史归属](../hlpm/path-conventions.md#022-包身份与复盘) |
 
 新条目从上表对应模板复制到项目库，填写已经核实的事实。接口条目可用一次实际请求核对字段和错误响应；状态机条目可沿一次业务事件核对前置状态、动作和结果状态。
 

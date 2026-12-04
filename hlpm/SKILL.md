@@ -27,7 +27,7 @@ description: 分析并澄清产品需求，按规模交付 PRD、可操作高保
 | 9.5 | 一致性终检 | consistency-matrix.md | handoff-package.md |
 | 10 | 非功能需求 | non-functional-requirements.md | handoff-package.md |
 | 11–12 | 自检与打包 | handoff-self-check.md、摘要 | handoff-package.md |
-| 12.5 | 复盘 | knowledge/retro/ | handoff-package.md |
+| 12.5 | 复盘 | knowledge/releases/ | handoff-package.md |
 
 编号沿用历史产品流程；本版没有独立的 5、7、9，不将空号视为可执行步骤。迭代 PRD 的 4b 见 [Mini PRD](prd-mini.md)；下游按本表的实际节点和链接执行。
 
@@ -44,7 +44,7 @@ description: 分析并澄清产品需求，按规模交付 PRD、可操作高保
 
 3. 根据变更影响给出**本次文件清单、PRD 写法和理由**，询问是否增减。已选定或委托代选的直接沿用。采用分册时分别询问 08 数据和 09 接口要产品现在写、交开发写、产品阶段不生成，还是本期不涉及。只问仍需决定的项。微小变更用一页（`micro`），普通迭代用 Mini（`iteration`），新增跨模块能力、新产品或系统重构再展开标准稿（`module/product/rebuild`）。按实际影响判断，已有产品默认迭代。用户指定的写法、单文件或客户编号目录优先。
 
-令 `HLPM_DIR` 为本技能目录。按实际项目状态、规模和终点选指引，例如 `python3 "$HLPM_DIR/version.py" prd-form existing --scale iteration --delivery workflow`。只读返回的 `guide`。`ask` 时确认影响交付的差异。客户固定目录用 `--outline`，显式选形式用 `--form`。按[版本约定](path-conventions.md#零版本目录与状态)用 `version.py list/resolve/new` 取得实际 `VERSION_DIR`，新稿默认在业务项目的 `knowledge/doc/vN/`。已有可续写版本先核对目标。已接收、完成或归档的产品变更另建版本。
+令 `HLPM_DIR` 为本技能目录。按实际项目状态、规模和终点选指引，例如 `python3 "$HLPM_DIR/version.py" prd-form existing --scale iteration --delivery workflow`。只读返回的 `guide`。`ask` 时确认影响交付的差异。客户固定目录用 `--outline`，显式选形式用 `--form`。按[版本约定](path-conventions.md#零版本目录与状态)用 `version.py list/resolve/new` 取得实际 `VERSION_DIR`，新稿默认在业务项目的 `knowledge/doc/vN/`。同版的技术方案、PRD、原型、用例与交接材料按实际范围归入该包，跨版本需求索引为 `knowledge/doc/prd.md`。已有可续写版本先核对目标。已接收、完成或归档的产品变更另建版本。
 
 ## 需求与 PRD
 

@@ -1,6 +1,6 @@
 # 环境变量模板
 
-> 复制本文件, 重命名为 `README.md` 放到 `knowledge/env-vars/`
+> 复制本文件, 保存为 `knowledge/ops/env-vars.md`
 
 ## 格式说明
 
@@ -111,5 +111,5 @@
 
 - 数据库: `knowledge/db/`
 - API 接口: `knowledge/api/`
-- 依赖: `knowledge/dependencies/`
+- 依赖: `knowledge/architecture/dependencies.md`
 - 项目元信息：`{项目约束文件实际路径}`

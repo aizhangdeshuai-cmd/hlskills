@@ -1,6 +1,12 @@
-"""Exercise product intake and prototype-only checks against archived leave-pool examples."""
+"""Exercise product intake and prototype-only checks with distributed fixtures.
+
+For a separate local integration run, pass the actual version directory and agreed UI,
+screenshot, page and competitive scope to hlpm/check-handoff.py as documented in
+hlpm/handoff-package.md. Archived customer packages stay outside the test distribution.
+"""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -9,13 +15,32 @@ import sys
 import tempfile
 import unittest
 
+from product_handoff_fixture import BALANCE, add_prd_bindings, write_package
+from test_enterprise_prd import MATRIX_ROW, RETIRE_CARD, example_document
+
 
 ROOT = Path(__file__).resolve().parents[1]
 HLPM = ROOT / "hlpm"
-SAMPLES = ROOT / "deliverables/leave-pool/knowledge/doc"
 
 
-@unittest.skipUnless(SAMPLES.is_dir(), "需要本地 deliverables/leave-pool 样例包")
+def customer_prd():
+    """Extend the published two-card sample with the customer's seven retirement scenarios."""
+    examples = [
+        ("恢复", "已停用", "重新启用分类", "新任务恢复可选该分类"),
+        ("取消", "等待停用确认", "关闭确认框", "分类保持启用"),
+        ("重复提交", "分类已经停用", "再次确认停用", "只保留一次停用事件"),
+        ("权限撤销", "权限在提交前撤销", "提交停用", "拒绝并保持原状态"),
+        ("其他项目", "两个项目使用同名分类", "停用 A 项目分类", "B 项目的分类仍启用"),
+        ("历史展示", "已有归档任务", "停用分类并打开任务", "归档任务仍显示原分类名"),
+        ("筛选", "正在筛选已启用分类", "停用当前分类", "当前筛选结果移除此分类"),
+    ]
+    rows = [f"| AC-{n:03d} | {name} | {pre} | {action} | {outcome} | 复核本行 |"
+            for n, (name, pre, action, outcome) in enumerate(examples, 10)]
+    matrix = MATRIX_ROW.replace("AC-009", "、".join(f"AC-{n:03d}" for n in range(9, 17)))
+    return example_document().replace(RETIRE_CARD, RETIRE_CARD.rstrip() + "\n" + "\n".join(rows) + "\n").replace(
+        MATRIX_ROW, matrix)
+
+
 class ProductDeliveryGates(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -27,8 +52,8 @@ class ProductDeliveryGates(unittest.TestCase):
         self.assertEqual(run.returncode, code, run.stderr + run.stdout)
         return run.stderr + run.stdout
 
-    def copy_package(self):
-        shutil.copytree(SAMPLES / "v2", self.root, dirs_exist_ok=True)
+    def prepare_package(self):
+        write_package(self.root)
         self.prd = self.root / "prd.md"
         self.report = self.root / "design/interaction-check.md"
         self.plan = self.root / "acceptance-plan.json"
@@ -36,6 +61,10 @@ class ProductDeliveryGates(unittest.TestCase):
     def handoff(self, code=0):
         return self.run_cli("check-handoff.py", self.root, "--ui", "yes", "--screenshots", "yes",
                             "--competitive", "no", code=code)
+
+    def sign_screenshots(self):
+        signed = json.loads(self.run_cli("acceptance_plan.py", "screenshot-hashes", self.plan))
+        self.plan.write_text(json.dumps(json.loads(self.plan.read_text()) | signed))
 
     def checklist(self):
         source = self.run_cli("prototype_checks.py", "outline", self.prd).splitlines()
@@ -49,84 +78,64 @@ class ProductDeliveryGates(unittest.TestCase):
             source[i] = "| " + " | ".join(row) + " |"
         return "\n".join(source)
 
-    def link_reviewed_prd_outcomes(self):
-        """Upgrade the archived fixture in the temporary copy, keeping every TC and assertion."""
-        cases = (self.root / "test-cases.md").read_text().splitlines()
-        lines = self.prd.read_text().splitlines()
-        case_for_ac = {"AC-02": "TC-01", "AC-04": "TC-02", "AC-05": "TC-03", "AC-06": "TC-04",
-                       "AC-07": "TC-05", "AC-08": "TC-06"}
-        for i, line in enumerate(lines):
-            if not line.startswith("| AC-"):
-                continue
-            cells = line.split("|")
-            ac = cells[1].strip()
-            if ac in case_for_ac:
-                case = next(row for row in cases if row.startswith(f"| {case_for_ac[ac]} |"))
-                cells[2] += "原型断言 " + "、".join(re.findall(r"\[[^\]]+\]\(design/checks/[^)]+\)", case))
-            else:
-                for owner, value, anchor in (("AC-03", "已通过", "L16"), ("AC-09", "9 / 0 / 3", "L24-L26"),
-                                             ("AC-10", "0 / 5 / 3", "L8-L10"), ("AC-10", "0 / 0 / 8", "L17-L19")):
-                    if ac == owner:
-                        cells[2] = cells[2].replace(value, f"[{value}](design/checks/TC-07.steps#{anchor})")
-            lines[i] = "|".join(cells)
-        self.prd.write_text("\n".join(lines) + "\n")
-
     def test_legacy_and_frozen_new_handoffs_block_failed_or_missing_ac_observations(self):
-        self.copy_package()
-        self.assertIn("22 项", self.handoff())
+        self.prepare_package()
+        self.assertIn("3 项", self.handoff())
         old = self.report.read_text()
         table = self.checklist()
         blank = "\n".join(table.splitlines()[:2])
         self.report.write_text(old + "\n## 示例\n" + blank)
-        self.assertIn("22 项", self.handoff())
+        self.assertIn("3 项", self.handoff())
         self.report.write_text(old + "\n## 核对结果\n" + blank)
         self.assertIn("缺少 BL-1 / AC-01", self.handoff(code=1))
         self.report.write_text(old + "\n" + table)
-        self.assertIn("10 条 AC", self.handoff())
+        self.assertIn("3 条 AC", self.handoff())
         seal = self.plan.with_name("acceptance-sources.sha256")
         legacy_digest = seal.read_text().strip()
         v2 = "hlpm-v2 " + hashlib.sha256(("hlpm-v2\0" + legacy_digest).encode()).hexdigest()
         seal.write_text(v2 + "\n")
         self.run_cli("acceptance_plan.py", "freeze-sources", self.plan)
         self.assertEqual(seal.read_text().strip(), v2)
-        self.assertIn("10 条 AC", self.handoff())
+        self.assertIn("3 条 AC", self.handoff())
         self.report.write_text(old + "\n" + table.replace(" | 通过 | ", " | 失败 | ", 1))
         self.assertIn("AC-01", self.handoff(code=1))
         self.run_cli("acceptance_plan.py", "freeze-sources", self.plan, "--renew")
-        self.link_reviewed_prd_outcomes()
+        add_prd_bindings(self.prd)
+        self.sign_screenshots()
         table = self.checklist()
         self.report.write_text(old)
         self.assertIn("缺少 BL-1 / AC-01", self.handoff(code=1))
         self.report.write_text(old + "\n" + table)
-        self.assertIn("10 条 AC", self.handoff())
+        self.assertIn("3 条 AC", self.handoff())
         seal.write_text(seal.read_text().split()[1])
         self.assertIn("基线不一致", self.handoff(code=1))
 
     def test_prd_reports_the_right_ac_and_tc_when_the_signed_balance_disagrees(self):
-        self.copy_package()
-        self.link_reviewed_prd_outcomes()
+        self.prepare_package()
+        add_prd_bindings(self.prd)
         self.run_cli("acceptance_plan.py", "freeze-sources", self.plan, "--renew")
+        self.sign_screenshots()
         report = self.report.read_text()
         self.report.write_text(report + "\n" + self.checklist())
-        self.assertIn("22 项", self.handoff())
+        self.assertIn("3 项", self.handoff())
         prd = self.prd.read_text()
-        target = "[0 / 0 / 8](design/checks/TC-07.steps#L17-L19)"
+        target = BALANCE
         self.assertEqual(prd.count(target), 1)
-        for changed, message in ((target.replace("0 / 0 / 8", "1 / 0 / 7"), "1 / 0 / 7"),
-                                 ("0 / 0 / 8", "缺少已登记")):
+        for changed, message in ((target.replace("7 / 2 / 3", "7 / 0 / 5"), "7 / 0 / 5"),
+                                 ("7 / 2 / 3", "缺少已登记")):
             with self.subTest(changed=changed):
                 self.prd.write_text(prd.replace(target, changed))
                 self.report.write_text(report + "\n" + self.checklist())
                 error = self.handoff(code=1)
-                for expected in ("AC-10", "TC-07", message):
+                for expected in ("AC-01", "TC-01", message):
                     self.assertIn(expected, error)
 
     def test_lightweight_report_checks_native_status_case_and_resource_digests(self):
-        self.copy_package()
+        self.prepare_package()
         table = self.checklist()
         self.report.write_text(table)
         args = ("prototype_checks.py", "check", self.prd, self.report)
-        self.assertIn("通过 10", self.run_cli(*args))
+        self.assertIn("通过 3", self.run_cli(*args))
         self.report.write_text(table.replace("TC-01.json", "TC-02.json", 1))
         self.assertIn("未执行 AC-01", self.run_cli(*args, code=1))
         self.report.write_text(table)
@@ -135,23 +144,23 @@ class ProductDeliveryGates(unittest.TestCase):
         tc.write_text(json.dumps(dict(record, status="fail")))
         self.assertIn("交互结果 fail", self.run_cli(*args, code=1))
         tc.write_text(json.dumps(record))
-        html = self.report.parent / "leave-pool.html"
+        html = self.report.parent / "reserve.html"
         html.write_text(html.read_text() + "\n")
         self.assertIn("设计文件已变", self.run_cli(*args, code=1))
 
     def test_v4_each_ac_needs_execution_evidence_even_if_the_prototype_is_copied_to_reviews(self):
         prd = self.root / "prd.md"
-        shutil.copyfile(SAMPLES / "v4/prd.md", prd)
+        prd.write_text(customer_prd() + "\n[页面](design/reserve.html)\n")
         design = self.root / "design"
         design.mkdir()
-        html = design / "leave-pool.html"
-        shutil.copyfile(SAMPLES / "v4/design/leave-pool.html", html)
+        html = design / "reserve.html"
+        html.write_text("<button>创建项目分类</button>")
         copied = self.root / "reviews/preview.html"
         copied.parent.mkdir()
         shutil.copyfile(html, copied)
         report = design / "interaction-check.md"
         rows = self.run_cli("prototype_checks.py", "outline", prd).splitlines()
-        for entry in ("leave-pool.html", "../reviews/preview.html"):
+        for entry in ("reserve.html", "../reviews/preview.html"):
             observed = list(rows[:2])
             for line in rows[2:]:
                 fields = line.strip("|").split("|")
@@ -161,31 +170,125 @@ class ProductDeliveryGates(unittest.TestCase):
             report.write_text("\n".join(observed))
             errors = self.run_cli("prototype_checks.py", "check", prd, report, code=1)
             for i in range(1, 17):
-                self.assertIn(f"AC-{i:02}", errors)
+                self.assertIn(f"AC-{i:03}", errors)
             self.assertEqual(errors.count("须链接实际执行记录"), 16)
 
     def test_screenshot_must_decode_and_explicit_viewport_uses_the_selected_tc(self):
-        self.copy_package()
+        self.prepare_package()
         image = self.report.parent / "screenshot-manager.png"
         original = image.read_bytes()
         for content in (b"picture", original[:len(original)//2]):
             image.write_bytes(content)
             self.assertIn("不是可解码的 PNG", self.handoff(code=1))
-        image.write_bytes((self.report.parent / "screenshot-leave-pool-mobile.png").read_bytes())
-        self.assertIn("22 项", self.handoff())  # The old plan never bound this PNG to a viewport.
+        image.write_bytes((self.report.parent / "screenshot-reserve.png").read_bytes())
+        self.assertIn("3 项", self.handoff())  # The old plan never bound this PNG to a viewport.
         plan = json.loads(self.plan.read_text())
         plan["screenshot_viewports"] = {image.name: "TC-02"}
-        also_manager = next(case for case in plan["scenarios"] if case["id"] == "TC-07")
+        also_manager = next(case for case in plan["scenarios"] if case["id"] == "TC-03")
         other_view = also_manager.pop("viewport")
         self.plan.write_text(json.dumps(plan))
         self.assertIn("约定视口为 1280×800", self.handoff(code=1))
         also_manager["viewport"] = other_view
         self.plan.write_text(json.dumps(plan))
         image.write_bytes(original)
-        self.assertIn("22 项", self.handoff())
-        plan["screenshot_viewports"][image.name] = "TC-06"
+        self.assertIn("3 项", self.handoff())
+        plan["screenshot_viewports"][image.name] = "TC-01"
         self.plan.write_text(json.dumps(plan))
         self.assertIn("未覆盖该截图页面", self.handoff(code=1))
+
+    def test_external_screenshots_must_be_restored_to_the_selected_round(self):
+        project = self.root
+        self.root = project / "knowledge/doc/v1"
+        self.root.parent.mkdir(parents=True)
+        self.prepare_package()
+        plan = json.loads(self.plan.read_text())
+        area = "knowledge/test/evidence/design-v1"
+        plan.update(evidence_dir=area, screenshot_viewports={"screenshot-manager.png": "TC-02"})
+        self.plan.write_text(json.dumps(plan))
+        self.assertIn(area + "/screenshot-manager.png", self.handoff(code=1))
+        evidence = project / area
+        evidence.mkdir(parents=True)
+        for image in self.report.parent.glob("*.png"):
+            image.rename(evidence / image.name)
+        self.assertIn("plan_sha256=", self.handoff())
+        # The approved case links both its native run and the selected round's screenshot.
+        original_notes = self.report.read_text()
+        image = evidence / "screenshot-manager.png"
+        relative = os.path.relpath(image, self.report.parent)
+        table = self.checklist().replace("[运行](checks/TC-02.json)", f"[运行](checks/TC-02.json) [截图]({relative})")
+        self.report.write_text(original_notes + "\n" + table)
+        self.assertIn("3 条 AC", self.handoff())
+        wrong = evidence.with_name("design-v2") / image.name
+        wrong.parent.mkdir()
+        shutil.copyfile(image, wrong)
+        self.report.write_text(self.report.read_text().replace(relative, os.path.relpath(wrong, self.report.parent)))
+        self.assertIn("本轮证据目录", self.handoff(code=1))
+        self.report.write_text(original_notes)
+        missing = evidence / "screenshot-reserve.png"
+        missing.rename(self.report.parent / missing.name)
+        self.assertIn(area + "/" + missing.name, self.handoff(code=1))
+        missing.symlink_to(self.report.parent / missing.name)
+        self.assertIn("越出证据目录", self.handoff(code=1))
+        for invalid in ("../outside", "knowledge/test/reports/run1", "knowledge/test/evidence"):
+            with self.subTest(invalid=invalid):
+                plan["evidence_dir"] = invalid
+                self.plan.write_text(json.dumps(plan))
+                self.assertNotIn("plan_sha256=", self.handoff(code=1))
+
+    def test_cloned_package_verifies_the_signed_default_screenshots(self):
+        from PIL import Image
+        project = self.root / "producer"
+        self.root = project / "knowledge/doc/v1"
+        self.root.parent.mkdir(parents=True)
+        self.prepare_package()
+        area = "knowledge/test/evidence/design-v1"
+        image_dir = project / area
+        image_dir.mkdir(parents=True)
+        for image in self.report.parent.glob("*.png"):
+            image.rename(image_dir / image.name)
+        plan = json.loads(self.plan.read_text())
+        plan["evidence_dir"] = area
+        self.plan.write_text(json.dumps(plan))
+        add_prd_bindings(self.prd)
+        self.report.write_text(self.report.read_text() + "\n" + self.checklist())
+        seal = self.plan.with_name("acceptance-sources.sha256")
+        digest = seal.read_text().strip()
+        old = "hlpm-v3 " + hashlib.sha256(("hlpm-v3\0" + digest).encode()).hexdigest()
+        seal.write_text(old + "\n")
+        self.run_cli("acceptance_plan.py", "freeze-sources", self.plan)
+        self.assertEqual(seal.read_text().strip(), old)
+        self.handoff()  # Revalidate a signed v3 package without adding fields.
+        self.run_cli("acceptance_plan.py", "freeze-sources", self.plan, "--renew")
+        self.assertIn("screenshot-hashes", self.handoff(code=1))
+        before = self.plan.read_bytes()
+        printed = self.run_cli("acceptance_plan.py", "screenshot-hashes", self.plan)
+        self.assertEqual(self.plan.read_bytes(), before)
+        self.plan.write_text(json.dumps(plan | json.loads(printed)))
+        approved = self.handoff()
+        seals = dict(re.findall(r"^(plan_sha256|spec_sha256)=(\w+)$", approved, re.M))
+        (project / "knowledge/.gitignore").write_text("/test/evidence/\n")
+        def git(*args):
+            subprocess.run(["git", "-C", str(project), *args], check=True, capture_output=True)
+        git("init", "-q")
+        git("add", "knowledge")
+        git("-c", "user.name=QA", "-c", "user.email=qa@example.test", "commit", "-qm", "签核材料预订")
+        clone = project.with_name("receiver")
+        git("clone", "--quiet", "--local", str(project), str(clone))
+        root = clone / "knowledge/doc/v1"
+        args = ("check-handoff.py", root, "--ui", "yes", "--screenshots", "yes", "--competitive", "no",
+                "--spec-sha256", seals["spec_sha256"])
+        self.assertIn("--plan-sha256", self.run_cli(*args, code=1))
+        args += ("--plan-sha256", seals["plan_sha256"])
+        self.assertIn("缺失或为空", self.run_cli(*args, code=1))
+        shutil.copytree(image_dir, clone / area)
+        self.run_cli(*args)
+        name = "screenshot-manager.png"
+        Image.new("RGB", (1280, 800), color="red").save(clone / area / name)
+        self.assertIn(name, self.run_cli(*args, code=1))
+        changed = json.loads((root / self.plan.name).read_text())
+        changed["screenshot_sha256"][name] = hashlib.sha256((clone / area / name).read_bytes()).hexdigest()
+        (root / self.plan.name).write_text(json.dumps(changed))
+        self.assertIn("plan_sha256 与产品交接基线不符", self.run_cli(*args, code=1))
 
     def test_customer_specified_risk_sections_accept_content_and_check_status_and_acceptance(self):
         prd = self.root / "prd.md"
@@ -243,7 +346,7 @@ class ProductDeliveryGates(unittest.TestCase):
     def test_customer_directory_traces_16_real_criteria_without_relaxing_enterprise(self):
         prd = self.root / "prd.md"
         template = self.root / "customer-outline.md"
-        raw = (SAMPLES / "v4/prd.md").read_text()
+        raw = customer_prd()
         head, *chapters = re.split(r"(?=^## \d{2} )", raw, flags=re.M)
         def renumber(section, old, new):
             return re.sub(rf"^(#{{2,6}} ){old}(?=[. ])", rf"\g<1>{new}", section, flags=re.M)

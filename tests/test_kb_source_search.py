@@ -57,3 +57,13 @@ class SearchSourceWarnings(unittest.TestCase):
         self.assertNotIn('来源待复核', self.search('ANNUAL'))
         self.assertIn('来源待复核', self.search('SICK'))
         self.assertNotIn('来源待复核', self.search('MANUAL_ADJ'))
+
+    def test_reference_definitions_in_another_section_warn_only_for_the_citing_row(self):
+        self.article.write_text(
+            '# 假种\n| 代码 | 实现 |\n|---|---|\n'
+            '| ANNUAL | [实现][annual-src] |\n| SICK | [sick-src][] |\n'
+            '## 引用清单\n[annual-src]: ../src/leave.py#L2\n[sick-src]: ../src/sick.py#L1\n')
+        self.assertNotIn('来源待复核', self.search('ANNUAL'))
+        self.assertIn('来源待复核 L5', self.search('SICK'))
+        self.source.unlink()
+        self.assertIn('来源待复核 L4', self.search('ANNUAL'))

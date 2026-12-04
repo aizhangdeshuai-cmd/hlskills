@@ -158,7 +158,9 @@ class SourceChecks(unittest.TestCase):
         manifest = self.put('knowledge/hllegacy-sources.json', json.dumps({'client': str(external)}))
         self.assertIn('外仓用 --source', self.audit(code=2))
         manifest.write_text('{"client":"missing"}')
-        self.assertIn('目录不存在', self.audit(code=2))
+        missing = self.audit(code=1)
+        self.assertIn('api.md:1 client//auth.ts:1#client', missing)
+        self.assertIn('目录不存在', missing)
         source = f'client={external}'
         self.assertIn('0 处', self.audit('--source', source))
         self.git('init', '-q')
@@ -180,6 +182,43 @@ class SourceChecks(unittest.TestCase):
         self.assertIn('Git 基线', self.audit('--since', 'HEAD', code=2))
         self.git('init', '-q')
         self.assertIn('Git 基线', self.audit('--since', 'unknown-commit', code=2))
+
+    def test_reference_links_check_active_uses_at_their_lines(self):
+        self.put('knowledge/hllegacy-sources.json', '{"ui":"knowledge/test/evidence/screens"}')
+        target = self.put('src/order list.py', 'orders = []\n')
+        self.put('knowledge/api/order.md',
+                 '# 登记\n[订单][Code Src] 和 ![结果][shot]\n[code src][]\n[CODE SRC]\n'
+                 '`[示例][unused]`\n<!-- [注释][unused] -->\n'
+                 '\n## 来源\n[code src]: <../../src/order%20list.py#L1> "来源"\n'
+                 '[code src]: bad-second.md\n[shot]: ../../test/evidence/order.png\n'
+                 '[unused]: ../unused.py#L44\n')
+        output = self.audit(code=1)
+        self.assertIn('order.md:2 ../../test/evidence/order.png', output)
+        self.assertIn('1 处', output)
+        self.put('test/evidence/order.png', 'image fixture')
+        self.assertIn('0 处', self.audit())
+        target.unlink()
+        output = self.audit(code=1)
+        for line in (2, 3, 4):
+            self.assertIn(f'order.md:{line} ../../src/order%20list.py#L1', output)
+        self.assertIn('3 处', output)
+
+    def test_plain_brackets_preserve_source_citations_and_adjacent_inline_links(self):
+        self.put('knowledge/order.md', '依据 [src/order.py:21]。\n'
+                 '[来源：src/order.py:21]\n[旧][实现](../src/order.py)\n')
+        output = self.audit(code=1)
+        for line, name in [(1, 'src/order.py:21'), (2, 'src/order.py:21'), (3, '../src/order.py')]:
+            self.assertIn(f'order.md:{line} {name}', output)
+        self.assertIn('3 处', output)
+
+    def test_split_reference_definitions_and_footnote_prose(self):
+        self.put('knowledge/order.md', '实施规则 [实现][order]，附注[^1]。\n\n'
+                 '[order]:\n  ../src/order.py#L2\n[unused]:\n  ../src/unused.py#L90\n'
+                 '[^1]: 用户可撤回。来源 src/footnote.py:1。\n')
+        output = self.audit(code=1)
+        self.assertIn('order.md:1 ../src/order.py#L2', output)
+        self.assertIn('order.md:7 src/footnote.py:1', output)
+        self.assertIn('2 处', output)
 
 
 if __name__ == '__main__':

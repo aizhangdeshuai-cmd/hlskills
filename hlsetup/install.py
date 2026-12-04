@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 
 def layout(host, home):
@@ -29,11 +29,11 @@ def source_for(root, group, name):
     return None
 
 
-def expected(root, groups):
+def expected(root, catalog, groups):
     links = {}
     for dest, group in groups.items():
         if group == "skills":
-            links[dest / "hlskills"] = root
+            links[dest / "hlskills"] = catalog
             files = [entry.parent for entry in root.glob("hl*/SKILL.md")]
         else:
             files = (root / group).glob("*.md")
@@ -41,14 +41,62 @@ def expected(root, groups):
     return links
 
 
+def catalog_links(root, catalog):
+    # Only expose the index, its navigation targets, and the published skill directories.
+    items = [root / "README.md", root / ".claude/commands",
+             root / "docs/roles.md", root / "docs/upstreams.md", root / "agents"]
+    items.extend(entry.parent for entry in root.glob("hl*/SKILL.md"))
+    return {catalog / item.relative_to(root): item for item in items if item.exists()}
+
+
+def reconcile_catalog(root, catalog, check):
+    # Codex discovers regular SKILL.md files. Publish the index atomically with the
+    # same relative navigation as the checkout, without granting discovery its whole tree.
+    index = catalog / "SKILL.md"
+    content = (root / "SKILL.md").read_bytes()
+    if index.is_symlink():
+        raise ValueError(f"目录入口来源冲突：{index}")
+    if not index.exists() or index.read_bytes() != content:
+        if check:
+            raise ValueError(f"目录索引缺失或非当前版本：{index}")
+        catalog.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=catalog, delete=False) as tmp:
+            tmp.write(content)
+        os.replace(tmp.name, index)
+    wanted = catalog_links(root, catalog)
+    for path, source in wanted.items():
+        if direct_link(path, source):
+            continue
+        if path.is_symlink() or path.exists():
+            raise ValueError(f"目录入口来源冲突：{path}")
+        if check:
+            raise ValueError(f"目录入口缺失：{path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(source, target_is_directory=source.is_dir())
+    # Remove retired direct child links, leaving files or links supplied by the user alone.
+    for path in catalog.glob("hl*"):
+        if path not in wanted and direct_link(path, root / path.name):
+            if check:
+                raise ValueError(f"需清理旧入口：{path}")
+            path.unlink()
+
+
+def borrowed_catalog_is_clean(root):
+    allowed = {root / "SKILL.md", *root.glob("hl*/SKILL.md")}
+    return all(path in allowed for path in root.rglob("SKILL.md"))
+
+
 def direct_link(path, target):
     # Compare the first hop, even for a retired source. Never claim an indirect alias.
-    return target is not None and path.is_symlink() and path.parent / os.readlink(path) == target
+    if target is None or not path.is_symlink():
+        return False
+    first_hop = path.parent / os.readlink(path)
+    return Path(os.path.abspath(first_hop)) == target and first_hop.resolve() == target
 
 
-def inventory(root, host, home, ledger, uninstall):
+def inventory(root, catalog, host, home, ledger, uninstall, migrating, migrate_borrowed):
     groups = layout(host, home)
-    wanted = expected(root, groups)
+    wanted = expected(root, catalog, groups)
     old_skills = home / ".codex/skills"
     if host == "codex":
         groups[old_skills] = "skills"
@@ -64,6 +112,8 @@ def inventory(root, host, home, ledger, uninstall):
             continue
         for path in directory.iterdir():
             target = source_for(root, group, path.name)
+            if group == "skills" and path.name == "hlskills" and direct_link(path, catalog):
+                target = catalog
             if not direct_link(path, target):
                 continue
             # The old installer created direct links in the host-specific directories.
@@ -75,24 +125,53 @@ def inventory(root, host, home, ledger, uninstall):
             if managed:
                 owned[path] = target
     conflicts = []
+    replacements = set()
     if not uninstall:
-        conflicts = [p for p, src in wanted.items()
-                     if (p.exists() or p.is_symlink()) and p.resolve() != src]
-        # Both host-specific and shared paths can feed a catalog. Reject foreign shadows.
         shadow = {"codex": old_skills, "cursor": home / ".agents/skills"}.get(host)
-        if shadow:
-            for path, src in wanted.items():
-                other = shadow / path.name
-                if (other.exists() or other.is_symlink()) and other.resolve() != src:
-                    conflicts.append(other)
+        for path, src in wanted.items():
+            for candidate in (path, shadow / path.name) if shadow else (path,):
+                if not candidate.exists() and not candidate.is_symlink():
+                    continue
+                actual = candidate.resolve()
+                if actual == src or candidate in migrating:
+                    continue
+                if src == catalog and actual == root:
+                    if candidate in owned:
+                        if candidate == path:
+                            replacements.add(path)
+                        continue
+                    if candidate == path and migrate_borrowed and direct_link(path, root):
+                        replacements.add(path)
+                        continue
+                    if borrowed_catalog_is_clean(root):
+                        continue
+                conflicts.append(candidate)
     missing = {p for p in wanted if not p.exists() and not p.is_symlink()}
-    return wanted, owned, missing, conflicts
+    return wanted, owned, missing, replacements, conflicts
 
 
-def save(path, owned, home):
+def load_manifest(path):
+    if not path.exists():
+        return None
+    values = json.loads(path.read_text(encoding="utf8"))
+    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+        raise ValueError(f"安装记录格式错误：{path}")
+    return set(values)
+
+
+def save(path, record):
     with NamedTemporaryFile("w", dir=path.parent, encoding="utf8", delete=False) as tmp:
-        json.dump(sorted(str(p.relative_to(home)) for p in owned), tmp, ensure_ascii=False)
+        json.dump(record, tmp, ensure_ascii=False)
     os.replace(tmp.name, path)
+
+
+def replace_catalog(path, source, target):
+    if not direct_link(path, source):
+        raise ValueError(f"目录入口已变化，请核对：{path}")
+    with TemporaryDirectory(dir=path.parent) as stage:
+        temporary = Path(stage) / path.name
+        temporary.symlink_to(target, target_is_directory=True)
+        os.replace(temporary, path)
 
 
 def lock_state(stack, folder):
@@ -113,6 +192,7 @@ def run(args):
     home = Path.home()
     state = home / ".local/state/hlskills"
     key = hashlib.sha256(os.fsencode(root)).hexdigest()
+    catalog = state / "catalogs" / key
     hosts = ("claude", "codex", "cursor") if args.host == "all" else [args.host]
     print("技能来源：", root)
     with ExitStack() as stack:
@@ -121,31 +201,51 @@ def run(args):
         plans = []
         errors = []
         total = 0
+        backups_file = state / f"borrowed-{key}.json"
+        backups = json.loads(backups_file.read_text(encoding="utf8")) if backups_file.exists() else {}
+        # Codex and Cursor both discover the shared user skills directory.
+        consumers = {".agents/skills/hlskills": ("codex", "cursor"),
+                     ".claude/skills/hlskills": ("claude",), ".cursor/skills/hlskills": ("cursor",)}
+        if not isinstance(backups, dict) or any(
+                name not in consumers or not isinstance(raw, str) or
+                Path(os.path.abspath((home / name).parent / raw)) != root for name, raw in backups.items()):
+            raise ValueError(f"借用链接记录格式错误：{backups_file}")
+        migrating = set()
         for host in hosts:
             manifest = state / f"{host}-{key}.json"
-            ledger = None
-            if manifest.exists():
-                values = json.loads(manifest.read_text(encoding="utf8"))
-                if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
-                    raise ValueError(f"安装记录格式错误：{manifest}")
-                ledger = set(values)
-            wanted, owned, missing, conflicts = inventory(root, host, home, ledger, args.uninstall)
+            ledger = load_manifest(manifest)
+            anchor = next(directory for directory, group in layout(host, home).items() if group == "skills") / "hlskills"
+            anchor_name = anchor.relative_to(home).as_posix()
+            wanted, owned, missing, replacements, conflicts = inventory(
+                root, catalog, host, home, ledger, args.uninstall, migrating, args.migrate_borrowed or anchor_name in backups)
+            if anchor in replacements and anchor not in owned:
+                backups.setdefault(anchor_name, os.readlink(anchor))
+            migrating.update(replacements)
             errors.extend(f"来源冲突：{p}" for p in conflicts)
             retired = owned.keys() - wanted.keys()
             if args.check:
+                errors.extend(f"需升级目录入口：{p}" for p in sorted(replacements))
                 errors.extend(f"缺失：{p}" for p in sorted(missing))
                 errors.extend(f"需清理旧入口：{p}" for p in sorted(retired))
-            plans.append((manifest, wanted, owned, missing, retired))
+            plans.append((manifest, wanted, owned, missing, replacements, retired))
             total += len(wanted)
         if errors:
             print("\n".join(errors), file=sys.stderr)
             return 1
+        if not args.uninstall:
+            reconcile_catalog(root, catalog, args.check)
         if not args.check:
-            for manifest, wanted, owned, missing, retired in plans:
+            if backups:
+                save(backups_file, backups)
+            for manifest, wanted, owned, missing, replacements, retired in plans:
                 # Save intent before touching files so an interrupted upgrade can be retried.
                 tracked = set(owned) if args.uninstall else owned.keys() | missing
-                save(manifest, tracked, home)
+                tracked = {str(path.relative_to(home)) for path in tracked
+                           if path.relative_to(home).as_posix() not in backups}
+                save(manifest, sorted(tracked))
                 if not args.uninstall:
+                    for path in sorted(replacements):
+                        replace_catalog(path, root, wanted[path])
                     for path in sorted(missing):
                         path.parent.mkdir(parents=True, exist_ok=True)
                         path.symlink_to(wanted[path], target_is_directory=wanted[path].is_dir())
@@ -155,7 +255,19 @@ def run(args):
                 if args.uninstall:
                     manifest.unlink()
                 else:
-                    save(manifest, tracked - retired, home)
+                    save(manifest, sorted(tracked - {str(path.relative_to(home)) for path in retired}))
+            if args.uninstall and backups:
+                for name, raw_target in list(backups.items()):
+                    if any((state / f"{host}-{key}.json").exists() for host in consumers[name]):
+                        continue
+                    path = home / name
+                    if direct_link(path, catalog):
+                        replace_catalog(path, catalog, raw_target)
+                    del backups[name]
+                if backups:
+                    save(backups_file, backups)
+                else:
+                    backups_file.unlink()
     print("已卸载本副本的链接" if args.uninstall else f"已核对 {total} 个入口")
     return 0
 
@@ -166,6 +278,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--uninstall", action="store_true")
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--migrate-borrowed", action="store_true",
+                      help="迁移用户借用的同源总链接，卸载时恢复原目标")
     try:
         sys.exit(run(parser.parse_args()))
     except (OSError, ValueError, RuntimeError) as exc:

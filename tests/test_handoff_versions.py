@@ -168,7 +168,8 @@ class VersionedHandoff(unittest.TestCase):
 
         before = self.retros("v7")
         self.assertEqual(before["legacy"][0]["candidates"], ["docs/v7"])
-        old_report = self.project / before["packages"][0]["report"]
+        self.assertEqual(before["packages"][0]["report"], "knowledge/releases/docs/v7.md")
+        old_report = self.project / "knowledge/retro/docs/v7.md"
         old_report.parent.mkdir(parents=True)
         old_report.write_text("产品段；来源 docs/v7，关联 v7.md")
         (self.project / "knowledge/doc/v7").mkdir(parents=True)
@@ -181,13 +182,26 @@ class VersionedHandoff(unittest.TestCase):
         self.assertEqual(by_package["docs/v7"], dict(package="docs/v7", state="completed",
                          report="knowledge/retro/docs/v7.md", exists=True))
         new = by_package["knowledge/doc/v7"]
-        self.assertEqual(new["report"], "knowledge/retro/knowledge/doc/v7.md")
+        self.assertEqual(new["report"], "knowledge/releases/knowledge/doc/v7.md")
         self.assertFalse(new["exists"])
         self.assertEqual(self.retros(old)["packages"], [by_package["docs/v7"]])
         self.assertEqual(self.retros("knowledge/doc/v7")["legacy"], [
             {"report": "knowledge/retro/v7.md", "candidates": ["docs/v7", "knowledge/doc/v7"]}])
         self.assertEqual(legacy.read_text(), "原 v7 的产品段记录")
         self.assertEqual(old_report.read_text(), "产品段；来源 docs/v7，关联 v7.md")
+
+    def test_two_retros_for_the_same_package_need_an_explicit_reconciliation(self):
+        (self.project / "docs/v2").mkdir(parents=True)
+        for area in ("releases", "retro"):
+            report = self.project / f"knowledge/{area}/docs/v2.md"
+            report.parent.mkdir(parents=True)
+            report.write_text(f"复盘原件 {area}")
+        error = self.call("version.py", "retro", ".", "docs/v2", code=1).stderr
+        self.assertIn("两份复盘", error)
+        self.assertIn("releases", error)
+        self.assertIn("retro", error)
+        (self.project / "docs/v3").mkdir()
+        self.assertEqual(self.retros("docs/v3")["packages"][0]["report"], "knowledge/releases/docs/v3.md")
 
     def test_archived_and_contradictory_packages_do_not_enter_development(self):
         v1 = Path(self.call("version.py", "new", ".").stdout.strip())
@@ -245,6 +259,7 @@ with locked_directory(Path(sys.argv[2])):
             (version / file).write_text("v1")
         check = ("check-handoff.py", version, "--files-only", "--ui", "yes", "--screenshots", "yes", "--competitive", "no")
         (design / "components/cart.html").write_text("cart component")
+        (version / "acceptance-plan.json").write_text("{")  # Existing inventory needs no valid plan.
         # Existing packages can keep uniquely named screenshots at the design root.
         (design / "screenshot-cart.png").write_bytes(b"sample")
         self.call(*check, "--page", "components/cart.html")

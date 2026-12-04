@@ -23,13 +23,13 @@
 
 各自能独立验收的必测条件优先拆成独立 TC。同一 TC 共用多个必测参数、测试层或分片时，由产品与测试在确认计划中登记 [`required_variants` 及报告映射](../hltest/acceptance-reports.md#必测变体)，候选验收按同一计划检查各项到齐。
 
-完成[需求澄清](SKILL.md#需求澄清)后填写 `scope` 与 `sources`，按原始消息、工单或合同逐项记录已确认约束。每个 `origin` 指向可复核的位置，`text` 保留原意。从用户原件确认完整后运行以下命令登记来源指纹，将指纹与确认记录一同保留。在后续步骤填 `acs`、`scenarios` 时指纹保持有效。源要求真有变化时记录新决定、旧基线和影响，经确认再带 `--renew` 更新。指纹可发现后续误删或改写，原话完整性和决定权仍需回查原件。
+计划内每个 JSON 对象的字段名须唯一，冻结、交接和候选验收会报告重复的字段及文件。完成[需求澄清](SKILL.md#需求澄清)后填写 `scope` 与 `sources`，按原始消息、工单或合同逐项记录已确认约束。每个 `origin` 指向可复核的位置，`text` 保留原意。从用户原件确认完整后运行以下命令登记来源指纹，将指纹与确认记录一同保留。在后续步骤填 `acs`、`scenarios` 时指纹保持有效。源要求真有变化时记录新决定、旧基线和影响，经确认再带 `--renew` 更新。指纹可发现后续误删或改写，原话完整性和决定权仍需回查原件。
 
 ```sh
 python3 "$HLPM_DIR/acceptance_plan.py" freeze-sources "$VERSION_DIR/acceptance-plan.json"
 ```
 
-首次冻结生成 `hlpm-v3` 来源指纹，签出时核对 PRD 验收点、用例与关键断言。涉及 UI 的 v2、v3 包逐 AC 检查 `design/interaction-check.md`，失败、未测或缺表均阻断。旧纯摘要包沿用原 TC 检查，已有逐 AC 表仍参与核对。旧包运行 `--renew` 重新确认后进入 v3。
+首次冻结生成 `hlpm-v4` 来源指纹。签出时核对 PRD 验收点、用例与关键断言，有必交截图时还核对计划登记的逐图摘要。涉及 UI 的 v2 及后续包逐 AC 检查 `design/interaction-check.md`，失败、未测或缺表均阻断。旧纯摘要包沿用原 TC 检查，已有逐 AC 表仍参与核对。重复冻结同一旧版来源保留原指纹，明确重新确认后使用 `--renew` 进入 v4。
 
 ### 开发与测试的接收范围
 
@@ -64,7 +64,7 @@ TC 的前置条件写成可复现的业务状态，如“以主管身份查看�
 | `consistency-matrix.md` §1 | `AC / 所属 BL 及规则位置 / 设计页面或 N/A 原因 / 关联 TC / 验收方法`。页面填相对 design/ 的路径，多页以逗号分隔；无 UI 写 `N/A` 及理由。 |
 | `consistency-matrix.md` §5 | `AC / 关联 TC / 实现状态`。预填本期每个 AC 和场景。开发字段见[实现追踪矩阵](consistency-rules.md)。 |
 
-有 UI 时按[设计验证](design-stage.md)在实际页面执行场景，随包提交 `design/interaction-check.md` 和关联的运行证据。检查器核对来源、双向编号、BL 归属、适用页面和交互证据。角色、业务语义、断言强度及设计观感由内容评审复核。
+有 UI 时按[设计验证](design-stage.md)在实际页面执行场景，随包交接 `design/interaction-check.md`、运行记录及原始证据的可取位置。检查器核对来源、双向编号、BL 归属、适用页面和交互证据。角色、业务语义、断言强度及设计观感由内容评审复核。
 
 ### 把关键业务预期连到断言
 
@@ -129,21 +129,21 @@ TC 的前置条件写成可复现的业务状态，如“以主管身份查看�
 
 仅在本期明确要求还原给定竞品 UI 时，为对应的 `sources` 条目标记 `"reference_ui": true`，范围明确后随其余来源执行 `freeze-sources`。每个纳入范围的 AC 至少关联一个带 `reference` 的 UI 场景。独立可漏验的行为分配不同 TC；已有市场调研按原交付条件处理。`--competitive` 决定是否提交市场报告。操作观察与项目适配见[竞品 UI 对照](competitor-ui.md)。
 
-以下字段加到原有 TC 中。相对路径从版本目录起算。参考产品、页面、角色、视口或视频时间点等定位信息按材料写入 `origin` 或所指的观察记录。定稿时对已审阅的参考文件运行 `shasum -a 256 <文件>`，将其摘要填入 `sha256`。原型和开发候选沿用该基线。
+启用知识库并需要原始 UI 证据时，在新包的计划顶层填本轮原型证据目录，如 `"evidence_dir":"knowledge/test/evidence/v1-design"`。下文用 `$EVIDENCE_DIR` 表示该目录的绝对路径。契约路径从版本包起算，基线可填项目相对的 `knowledge/test/evidence/<轮次>/…`。未设置该字段的旧包继续使用原有包内基线及 `design/checks/<TC>.reference/`。以下字段加到原有 TC 中。参考产品、页面、角色、视口或视频时间点等定位信息按材料写入 `origin` 或所指的观察记录。定稿时对已审阅的参考文件运行 `shasum -a 256 <文件>`，将其摘要填入 `sha256`。原型和开发候选沿用该基线。
 
 ```json
 "reference": {
   "mode": "browser",
   "origin": "订单演示站 v2 的订单列表，测试店员，桌面 1280×720，筛选菜单",
   "recipe": "analysis/reference/menu-tc01.json",
-  "baseline": "analysis/reference/TC-01/observation.json",
+  "baseline": "knowledge/test/evidence/v1-design/TC-01.competitor/observation.json",
   "sha256": "<已审阅基线文件的 64 位 SHA-256>",
   "adaptation": "按产品决定 UI-7 沿用本项目品牌色，仅跟随菜单位置与关闭行为"
 }
 ```
 
-- **可操作网页。** `mode=browser` 时，用本库 `browser_tools/reference_check.py` 按同一份操作与测量规则先 `capture` 竞品，再 `compare` `design/` 内 TC 起始页。比较结果写入 `design/checks/<TC>.reference/observation.json`，保留同目录截图与基线所附证据。交接会重核规则、参考摘要、场景、起始页及实测的本地资源。经确认的差异写进可选字段 `adaptation`，并在规则中选择实际要跟随的维度。开发、QA 接收相同规则和基线，在实际候选版本再执行比较。
-- **截图、录屏或人工实测。** `mode=manual` 时填写 `origin`、`baseline`、`sha256`、`kind`（`screenshot`、`recording`、`observation`）及 `dimension`（`appearance`、`interaction`、`motion`）。截图仅支撑该帧的外观；操作与动效须有可核对的录像区间或真实操作记录。评审人对照参考与当前原型，在 `design/checks/<TC>.reference/observation.json` 登记 `scenario`、`reviewer`、`when`、`expected`、`actual`、`status`，并填写 `baseline_sha256` 与 `prototype_sha256`。后者是**本次原型运行报告** `design/checks/<TC>.json` 的原始文件摘要；`status=pass` 才能通过。候选另按 [QA 报告格式](../hltest/acceptance-reports.md) 实测。
+- **可操作网页。** `mode=browser` 时，用本库 `browser_tools/reference_check.py` 按同一份操作与测量规则先 `capture` 竞品，再 `compare` `design/` 内 TC 起始页。比较结果写入 `$EVIDENCE_DIR/<TC>.reference/observation.json`，保留同目录截图与基线所附证据。交接会重核规则、参考摘要、场景、起始页及实测的本地资源。经确认的差异写进可选字段 `adaptation`，并在规则中选择实际要跟随的维度。开发、QA 接收相同规则和基线，在实际候选版本再执行比较。
+- **截图、录屏或人工实测。** `mode=manual` 时填写 `origin`、`baseline`、`sha256`、`kind`（`screenshot`、`recording`、`observation`）及 `dimension`（`appearance`、`interaction`、`motion`）。截图仅支撑该帧的外观；操作与动效须有可核对的录像区间或真实操作记录。评审人对照参考与当前原型，在 `$EVIDENCE_DIR/<TC>.reference/observation.json` 登记 `scenario`、`reviewer`、`when`、`expected`、`actual`、`status`，并填写 `baseline_sha256` 与 `prototype_sha256`。后者是**本次原型运行报告** `design/checks/<TC>.json` 的原始文件摘要；`status=pass` 才能通过。候选另按 [QA 报告格式](../hltest/acceptance-reports.md) 实测。
   使用截图或录屏原件时，把实际原型同状态的截图或短录像保存在本次人工报告所在目录或子目录。记录 `"actual_artifact":"frames/menu-open.png"` 和 `actual_sha256`（该文件的原始字节摘要）。原件使用 `baseline` 单独留存。外观截图可用 PNG、JPEG、WebP；动效的两侧材料都须含多帧，以本机 `ffprobe` 核对可读视频帧，签核人复核变化内容和时间点。录屏优先用 MP4 或 WebM，无法解码的动画可导出短录像。普通截图无需视频工具。
 - **未观察到。** `mode=pending` 填 `origin` 和 `reason`，保留待证项直至补到材料。必测项仍待证时正式交接失败。产品明确决定移出本期时，使用来源清单已有的 `waiver` 记录决定与依据。
 
@@ -155,11 +155,11 @@ TC 的前置条件写成可复现的业务状态，如“以主管身份查看�
 python3 "/实际技能目录/hlpm/check-handoff.py" "$VERSION_DIR" --ui no --screenshots no --competitive no
 ```
 
-运行前将 `VERSION_DIR` 设为本次选定的实际目录。产品交接人在定稿后将两项输出保存在交接记录并传给开发与 QA。`plan_sha256` 对应 `acceptance-plan.json` 的原始字节。`spec_sha256` 绑定 `prd.md`、`test-cases.md`、`non-functional-requirements.md` 及分册版附录中实际选交的分册，逐份计入文件名与原始字节。开发可以继续在矩阵回填提交和验证结果。
+运行前将 `VERSION_DIR` 设为本次选定的实际目录。有必交截图时，在计划定稿前按[截图与回填](design-stage.md#6b5-截图与回填)核对原图，运行 `python3 "$HLPM_DIR/acceptance_plan.py" screenshot-hashes "$VERSION_DIR/acceptance-plan.json"`，把输出的 `screenshot_sha256` 字段合入计划后再签认。该命令仅输出摘要。产品交接人在定稿后将两项输出保存在交接记录并传给开发与 QA。`plan_sha256` 对应 `acceptance-plan.json` 的原始字节。`spec_sha256` 绑定 `prd.md`、`test-cases.md`、`non-functional-requirements.md` 及分册版附录中实际选交的分册，逐份计入文件名与原始字节。开发可以继续在矩阵回填提交和验证结果。
 
-正式检查接受非功能条款里的接口路径参数和 JSON 示例，并检查未填写的模板提示。自检表状态为“失败”或评审记录为“已审需修改”时退回本次交接。待核、待审和缺少适用评审记录的项默认提示，正式要求评审完成时用 `--require-reviewed` 阻止交接。该选项读取下方表格的状态列，旧包没有结构化记录时可先按普通模式核查，严格交接前在原自检报告补齐当前结论、免审选择或不适用原因。
+正式检查接受非功能条款里的接口路径参数和 JSON 示例，并检查未填写的模板提示。自检表状态为“失败”或评审记录为“已审需修改”时退回本次交接。待核、待审和缺少适用评审记录的项默认提示，正式要求评审完成时用 `--require-reviewed` 阻止交接。严格模式逐项核对下表编号 1 至 7（含 6.5）的实际自检证据，纯后台可省略第 2 项。交付包总览须包含五项必交和本版选定的条件项。非功能本期不适用时，保留分册并在自检项注明具体原因。“已审通过”须分别填实际参与者、评审方式与记录位置。记录位置可填本地文件、含本地 Markdown 标题锚点的路径或链接、HTTP(S) 地址，或形如 QA-371、R2 的外部记录号。本地文件须非空、所引锚点须存在；外部记录由接收方回查。“用户免审”填写决定的来源。旧包可先用普通模式盘点，再于严格交接前补齐证据。
 
-开发接收时从上游交接记录取得 `HANDOFF_SPEC_SHA256`，沿用本包相同的三个开关及预期页面清单，在上述命令末尾追加 `--spec-sha256 "$HANDOFF_SPEC_SHA256"`，并将输出的 `plan_sha256` 与上游记录比对。QA 使用同一对摘要复验。定稿文档发生变更时，先复核差异与受影响的用例，取得新交接记录后再接收。旧包可加 `--files-only` 盘点原有文件。正式接收前从已确认原件补录计划并按表头整理现有定义，再运行正式检查。通过后核对页面内容、截图状态、各文档实际修订及签核。
+开发接收时从上游交接记录取得两项签认摘要，沿用本包相同的三个开关及预期页面清单，在上述命令末尾追加 `--plan-sha256 "$HANDOFF_PLAN_SHA256" --spec-sha256 "$HANDOFF_SPEC_SHA256"`。接收方使用原计划中的逐图摘要复验。旧包沿用签认时的截图检查范围。QA 使用同一对摘要复验。定稿文档发生变更时，先复核差异与受影响的用例，取得新交接记录后再接收。截图、录屏及带帧的采集目录仅保存在本地证据目录或受控的 CI 制品中。交接记录给出可取的制品号或位置、版本和已有摘要。新检出取回整组原件到记录的位置后运行同一命令，缺件记待补，不得改用免截图绕过。旧包可加 `--files-only` 盘点原有文件。正式接收前从已确认原件补录计划并按表头整理现有定义，再运行正式检查。通过后核对页面内容、截图状态、各文档实际修订及签核。
 
 ## 版本号管理
 
@@ -198,16 +198,16 @@ python3 "/实际技能目录/hlpm/check-handoff.py" "$VERSION_DIR" --ui no --scr
 
 ## 交付包总览
 
-| 交付物 | 实际路径及修订 | 自检状态 | 评审记录 | 实际参与者、记录位置或原因 |
-|---|---|---|---|---|
-| PRD | | 待核 | | |
-| 设计稿 | | 待核 | | |
-| 设计稿截图 | | 待核 | | |
-| 测试用例 | | 待核 | | |
-| 非功能需求 | | 待核 | | |
-| 一致性矩阵 | | 待核 | | |
-| 自检报告 | | 待核 | | |
-| 竞品分析 | | 待核 | | |
+| 交付物 | 实际路径及修订 | 自检状态 | 评审记录 | 实际参与者 | 评审方式 | 记录位置 | 免审依据或不适用原因 |
+|---|---|---|---|---|---|---|---|
+| PRD | | 待核 | | | | | |
+| 设计稿 | | 待核 | | | | | |
+| 设计稿截图 | | 待核 | | | | | |
+| 测试用例 | | 待核 | | | | | |
+| 非功能需求 | | 待核 | | | | | |
+| 一致性矩阵 | | 待核 | | | | | |
+| 自检报告 | | 待核 | | | | | |
+| 竞品分析 | | 待核 | | | | | |
 
 版本核对结果：
 尚待处理的问题、负责人及下一步：
@@ -230,6 +230,6 @@ python3 "/实际技能目录/hlpm/check-handoff.py" "$VERSION_DIR" --ui no --scr
 
 **10. 非功能需求。** 复核 PRD 阶段已定稿的 `{version_dir}/non-functional-requirements.md`；轻量版转正式交接时补齐。将适用的性能、安全、兼容指标和验证方式与矩阵对齐。使用现有 SLO 或接口兼容策略时写出文件、版本和章节。以实际需求决定是否需要 QPS、延迟或浏览器清单。
 
-**11、12. 自检与打包。** 依据[自检清单](#自检清单)完成内容自检并写入 `{version_dir}/handoff-self-check.md`。五类必交内容为 PRD、用例、非功能、矩阵、自检，竞品、设计、截图按已确认范围交付。归档时将附录列出的本版分册连同 PRD 存入同一版本目录，使相对链接可直接打开。逐份填写真实版本、状态、审查范围和证据。按所选目录及本期 UI、截图、竞品范围运行交接检查器，传入步骤 6 的预期页面。交接时传递成功输出的 `plan_sha256`、`spec_sha256` 与版本目录，对照来源原件复核语义。用户跳过建库时，在所选包保留 PRD、验收用例、交接记录和原始证据，按包路径交接即可。使用知识库时，将本版 PRD 和验收用例按稳定 ID 归入 `knowledge/prd.md`、`knowledge/tests/`，补交时更新对应版本和条目。本版被选为当前交接包时，在需求索引单独一行维护所选 PRD 的链接，如 `[当前交接包](doc/v2/prd.md)`；旧包使用 `../docs/v2/prd.md`。明确切换时更新该行，历史版本保留普通链接。
+**11、12. 自检与打包。** 依据[自检清单](#自检清单)完成内容自检并写入 `{version_dir}/handoff-self-check.md`。五类必交内容为 PRD、用例、非功能、矩阵、自检，竞品、设计、截图按已确认范围交付。归档时将附录列出的本版分册连同 PRD 存入同一版本目录，使相对链接可直接打开。逐份填写真实版本、状态、审查范围和证据。按所选目录及本期 UI、截图、竞品范围运行交接检查器，传入步骤 6 的预期页面。交接时传递成功输出的 `plan_sha256`、`spec_sha256` 与版本目录，对照来源原件复核语义。用户跳过建库时，在所选包保留 PRD、验收用例、交接记录，按约定的私有位置交接原始证据。使用知识库时，在 `knowledge/doc/prd.md` 登记本版需求和包路径，长期用例按稳定 TC 归入 `knowledge/test/cases/`，用同版快照回查已签核的预期。当前包在需求索引单独一行维护，如 `[当前交接包](v2/prd.md)`；项目根的旧包使用 `../../docs/v2/prd.md`。明确切换时更新该行，历史版本保留普通链接。
 
 **12.5. 复盘。** 产品包自检并打包后，按[复盘约定](path-conventions.md#022-包身份与复盘)确定存放位置，跳过建库时写回所选包。记录产品段的驳回及原因、表述实质缺口与误报、假设核对、矩阵不一致类别、大纲修订及本期踩坑。交接时附上包路径和复盘路径。使用知识库时，可复现的坑按 [hlkb](../hlkb/SKILL.md) 记入 `knowledge/pitfalls/`。

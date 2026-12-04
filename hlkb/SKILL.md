@@ -19,7 +19,8 @@ Codex 默认读取 `$CODEX_HOME`（通常为 `~/.codex/`）中生效的全局规
 
 - **项目规则。** `agents.status` 表示项目文件是否存在且有正文。`agents.rules.status` 为 `inherited` 时，工具已提供完整的 12 条规则，直接继承。即使用户选择新建项目文件，也只写项目约定。全局规则不全时，由项目独立覆盖 12 条。`project` 表示项目已齐全，`incomplete` 时按 `agents.rules.missing` 列出的编号向用户说明要追加哪些规则。保留项目已有正文。[12 条规则原文](templates/agent-rules.md)
 - **应用规则。** 遇到具体取舍时，按规则编号从 `agents.rules.examples` 指向的文件读取对应小节。例如，测试在业务规则改变后仍然通过，就对照第 9 条重新选择测试数据和断言。[12 条反例与做法](examples/agent-rule-examples.md)
-- **长期知识库。** 有可检索的 `knowledge/` Markdown 条目就沿用。只有空目录、空白文件或 `knowledge/doc/` 版本快照时，询问是否补充知识首页。项目指定了其他知识库时，核实并沿用其入口。
+- **长期知识库。** 有可检索的 `knowledge/` Markdown 条目就沿用。只有空目录、空白文件或 `knowledge/doc/` 版本快照时，询问是否初始化分类索引和目录。项目指定了其他知识库时，核实并沿用其入口。
+- **Git 检查。** 已有库的 `knowledge.evidence.status=blocked` 表示本地证据目录可进入 Git，或已有原件被跟踪。向用户列出目录及实际文件。可经同意用 `init-project --add knowledge` 补规则。`knowledge.delivery.status=blocked` 时，说明被忽略的正式文档及冲突规则，沿用用户对忽略规则和暂存区的决定。
 - 把缺失、空白的文件和待补的规则合并询问一次，让用户选择补项目约定、补知识库、两项都补或跳过。文件或规则状态为 `blocked` 时，说明具体路径与原因，核实后重查或按用户选择跳过。写入只针对已同意的项。下例为两项都同意，只同意一项时仅传对应的 `--add`。写后复查并告知实际改动和仍待处理的项。
 
 ```sh
@@ -39,7 +40,7 @@ python3 "$HLKB/kb.py" --root "$PROJECT" read knowledge/api/refunds.md 18 --lines
 
 按摘录的状态和行号核对规则。普通检索优先选能同时回答全部条件的原词记录，再查项目词表中的别名。遇到“部分命中”或“仅路径命中”时，回读上下文或换词查证。BL、AC、TC 按完整编号查。查旧规则可加版本词，如 `v1 退款 超时`。遇到“来源待复核”先核对证据。[来源复核与多仓用法](README.md#来源复核)
 
-查本次交接的验收编号或待决事项时用 `search 'AC-02' --handoff`，再用 `read <命中路径> <行号> --handoff` 读原文。在 `knowledge/prd.md` 正文独立一行保留唯一的 `[当前交接包](doc/v2/prd.md)`，版本换成本期实际值，旧目录用 `../docs/v2/prd.md`。代码围栏和 HTML 注释可保留历史示例。旧项目缺指针或需要查历史时可显式传 `--handoff docs/v2`。摘录属于产品稿，按原文区分已确认的决定与待决政策。
+查本次交接的验收编号或待决事项时用 `search 'AC-02' --handoff`，再用 `read <命中路径> <行号> --handoff` 读原文。在 `knowledge/doc/prd.md` 独立一行保留唯一的 `[当前交接包](v2/prd.md)`，版本换成本期实际值。指向项目旧包时使用 `../../docs/v2/prd.md`。旧库只有 `knowledge/prd.md` 时继续按旧索引的相对链接查找。代码围栏和 HTML 注释可保留历史示例。旧项目缺指针或需要查历史时可显式传 `--handoff docs/v2`。摘录属于产品稿，按原文区分已确认的决定与待决政策。
 
 ## 何时更新
 
@@ -47,11 +48,11 @@ python3 "$HLKB/kb.py" --root "$PROJECT" read knowledge/api/refunds.md 18 --lines
 
 收到 hllegacy 的[九类交付物](README.md#接收旧项目交付物)或[改动清单、分层规范及冲突](README.md#接收常见改动路径)时，先查已有正文，再原位更新，交接实际位置与核验状态。
 
-写完另起一次检索，用实际会问的词找回原文并核对证据。交接给出路径、标题和适用版本。用户要求提交项目代码时，按[代码与知识库一起提交](../hlgit/SKILL.md#代码与知识库一起提交)将整个 `knowledge/` 中可入库的新增、修改、改名和删除随代码提交，首次建库也包含全部正式条目及其引用的附件。知识库没有变更时照常提交代码，已选择跳过建库的项目沿用该决定。依赖提交 SHA 的验收记录可在同一 PR 后续补入，见[开发验证](../hldev/verification.md)。
+写完另起一次检索，用实际会问的词找回原文并核对证据。交接给出路径、标题和适用版本。用户要求提交项目代码时，按[代码与知识库一起提交](../hlgit/SKILL.md#代码与知识库一起提交)将整个 `knowledge/` 中可入库的新增、修改、改名和删除随代码提交，首次建库也包含分类首页与正式报告。`knowledge/test/evidence/` 中的截图、录屏和原始证据留在本地。知识库没有变更时照常提交代码，已选择跳过建库的项目沿用该决定。依赖提交 SHA 的验收记录可在同一 PR 后续补入，见[开发验证](../hldev/verification.md)。
 
 ## 同步触发表
 
-初始化时建立 `knowledge/README.md`，仅为有内容的类别建档。维护或发布时运行 `python3 "$HLKB/kb.py" --root "$PROJECT" check-sources --since "$VERIFIED_COMMIT"`，使用上次实际核验的提交。首次无基线可省去 `--since`。[来源复核](README.md#来源复核)列出受影响条目，再按[同步触发表](README.md#同步触发表)核对新增或尚未建档的知识。
+显式选择建库后，初始化器补齐[标准目录与索引](README.md#知识库目录)，保留已有业务记录。更新根索引中的分类入口、负责人和现行版本。`knowledge/doc/vN/` 在取得真实版本号后建立。维护或发布时运行 `python3 "$HLKB/kb.py" --root "$PROJECT" check-sources --since "$VERIFIED_COMMIT"`，使用上次实际核验的提交。首次无基线可省去 `--since`。[来源复核](README.md#来源复核)列出受影响条目，再按[同步触发表](README.md#同步触发表)核对新增或尚未建档的知识。
 
 ## 项目约束文件
 

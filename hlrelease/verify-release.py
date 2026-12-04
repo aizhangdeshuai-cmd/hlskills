@@ -6,6 +6,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hlgit"))
+from publication import check_publication, published_base, remote_refs
+
 
 def git(*args):
     result = subprocess.run(["git", *args], capture_output=True, text=True)
@@ -49,6 +52,21 @@ def has_release_note(line):
     return note not in placeholders and any(character.isalnum() for character in note)
 
 
+def visible_lines(data):
+    fence = ""
+    for raw_line in re.sub(r"<!--.*?(?:-->|$)", "", data, flags=re.DOTALL).splitlines():
+        line = raw_line.strip()
+        if fence:
+            if line.startswith(fence) and not line.strip(fence[0]):
+                fence = ""
+            continue
+        opening = re.match(r"^`{3,}|^~{3,}", line)
+        if opening:
+            fence = opening.group()
+            continue
+        yield line
+
+
 def release_notes(data, tag, entry):
     version = tag.removeprefix("v")
     if entry is not None:
@@ -70,17 +88,7 @@ def release_notes(data, tag, entry):
 
     notes = []
     section_level = None
-    fence = ""
-    for raw_line in re.sub(r"<!--.*?(?:-->|$)", "", data, flags=re.DOTALL).splitlines():
-        line = raw_line.strip()
-        if fence:
-            if line.startswith(fence) and not line.strip(fence[0]):
-                fence = ""
-            continue
-        opening = re.match(r"^`{3,}|^~{3,}", line)
-        if opening:
-            fence = opening.group()
-            continue
+    for line in visible_lines(data):
         heading = re.match(r"(#{1,6})(?:\s|$)", line)
         if section_level is None:
             match = re.match(title, line)
@@ -102,32 +110,40 @@ def release_notes(data, tag, entry):
 
 def check_ci(runs, required, commit):
     runs = runs if isinstance(runs, list) else [runs]
-    if not runs or any(not isinstance(run, dict) or run.get("headSha") != commit
+    if not runs or any(not isinstance(run, dict) or not isinstance(run.get("workflowName"), str)
+                       or not run["workflowName"].strip() or run.get("headSha") != commit
                        or run.get("status") != "completed" or run.get("conclusion") != "success"
                        for run in runs):
-        raise ValueError("必需 CI 记录缺失、尚未成功结束或提交 SHA 不符")
+        raise ValueError("CI 记录缺少工作流身份、尚未成功结束或提交 SHA 不符")
     if len(set(required)) != len(required) or any(not name.strip() for name in required):
         raise ValueError("必需 CI 名称须非空且唯一；同名任务使用稳定的工作流或任务 ID")
     names = [run.get("workflowName") for run in runs]
     for name in required:
         if names.count(name) != 1:
             raise ValueError(f"必需 CI {name!r} 应恰有一份对应候选提交的最终运行记录")
+    return {run["workflowName"]: run for run in runs if run["workflowName"] in required}
 
 
-def verify(args):
-    if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", args.commit):
-        raise ValueError("--commit 须为完整提交 SHA")
-    if git("rev-parse", "--verify", args.commit + "^{commit}").strip() != args.commit:
-        raise ValueError("候选 SHA 没有直接指向提交")
-    ref = "refs/tags/" + args.tag
-    git("check-ref-format", ref)
-    if args.tag.startswith("-"):
-        raise ValueError("标签不能以 - 开头")
-    evidence = json.loads(args.ci.read_text())
-    check_ci(evidence, args.require_workflow, args.commit)
-    version = source_version(committed_file(args.commit, args.version_file), args.version_file, args.source_version)
-    if version != args.tag.removeprefix("v"):
-        raise ValueError(f"{args.version_file} 的发布版本与 {args.tag} 不匹配")
+def check_generated_notes(path, runs, tag, commit):
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(record, dict) or record.get("headSha") != commit or record.get("tag") != tag:
+        raise ValueError("生成说明的提交或标签与候选不符")
+    name = record.get("workflowName")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("生成说明缺少有效的工作流身份")
+    run = runs.get(name)
+    url = record.get("url")
+    if not run or not isinstance(url, str) or not url.strip() or url != run.get("url"):
+        raise ValueError("生成说明须绑定同一必需工作流及其运行链接")
+    body = record.get("body")
+    if not isinstance(body, str) or "{version}" in body or "{tag}" in body:
+        raise ValueError("缺少已渲染的本版发布说明")
+    if not any(has_release_note(line) for line in visible_lines(body)
+               if not re.match(r"^(?:#{1,6}(?:\s|$)|\[[^]]+\]:)", line)):
+        raise ValueError("生成的发布说明缺少有效正文")
+
+
+def check_changelog(args):
     notes = release_notes(committed_file(args.commit, args.changelog), args.tag, args.changelog_entry)
     if notes is None:
         raise ValueError(f"候选提交的变更日志缺少本次发布 {args.tag} 的条目；按项目格式设置 --changelog-entry")
@@ -140,17 +156,39 @@ def verify(args):
             old_notes = release_notes(git("show", f"{prior}:{filename}"), args.tag, args.changelog_entry)
             if old_notes and set(notes).issubset(old_notes):
                 raise ValueError(f"{args.tag} 的正文未新增或修订，请在本版条目记录已复核的变更依据")
+
+
+def verify(args):
+    if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", args.commit):
+        raise ValueError("--commit 须为完整提交 SHA")
+    if git("rev-parse", "--verify", args.commit + "^{commit}").strip() != args.commit:
+        raise ValueError("候选 SHA 没有直接指向提交")
+    ref = "refs/tags/" + args.tag
+    git("check-ref-format", ref)
+    if args.tag.startswith("-"):
+        raise ValueError("标签不能以 - 开头")
+    baseline = published_base(args.publication_remote, args.published_ref) if args.published_ref else None
+    check_publication(args.commit, baseline)
+    evidence = json.loads(args.ci.read_text())
+    runs = check_ci(evidence, args.require_workflow, args.commit)
+    version = source_version(committed_file(args.commit, args.version_file), args.version_file, args.source_version)
+    if version != args.tag.removeprefix("v"):
+        raise ValueError(f"{args.version_file} 的发布版本与 {args.tag} 不匹配")
+    files = [str(args.version_file)]
+    if args.generated_notes:
+        check_generated_notes(args.generated_notes, runs, args.tag, args.commit)
+    else:
+        check_changelog(args)
+        files.append(str(args.changelog))
     if args.remote is None:
-        changed = git("diff", "--name-only", args.commit, "--", str(args.version_file), str(args.changelog))
+        changed = git("diff", "--name-only", args.commit, "--", *files)
         if changed:
             raise ValueError(f"工作区发布文件与候选提交不同：{', '.join(changed.splitlines())}")
         return
-    local_tag = git("rev-parse", "--verify", ref).strip()
-    if git("rev-parse", "--verify", ref + "^{commit}").strip() != args.commit:
-        raise ValueError("本地标签指向其他提交")
-    lines = git("ls-remote", "--exit-code", "--", args.remote, ref, ref + "^{}").splitlines()
-    remote = {name: sha for sha, name in (line.split("\t") for line in lines)}
-    if remote.get(ref) != local_tag or remote.get(ref + "^{}", remote.get(ref)) != args.commit:
+    remote = remote_refs(args.remote, ref)
+    if not remote.get(ref) or remote.get(ref + "^{}", remote.get(ref)) != args.commit:
+        raise ValueError("远端标签解引用后的提交与本次发布不匹配")
+    if not args.pipeline_tag and remote[ref] != git("rev-parse", "--verify", ref).strip():
         raise ValueError("远端标签对象或解引用后的提交与本次发布不匹配")
 
 
@@ -161,12 +199,25 @@ def main():
     parser.add_argument("--ci", required=True, type=Path, help="来自 CI 的运行记录 JSON，可为数组")
     parser.add_argument("--version-file", required=True, type=Path)
     parser.add_argument("--source-version", help="其他版本格式：由项目版本命令读取候选提交所得的值")
-    parser.add_argument("--changelog", type=Path, default=Path("CHANGELOG.md"))
+    notes = parser.add_mutually_exclusive_group()
+    notes.add_argument("--changelog", type=Path, default=Path("CHANGELOG.md"))
+    notes.add_argument("--generated-notes", type=Path, help="从候选的生成任务和发布说明产物导出的 JSON")
     parser.add_argument("--changelog-entry", help="完整版本行模板，含 {version} 或 {tag}，单行正文用 {note}")
-    parser.add_argument("--require-workflow", action="append", default=[], help="项目规定的必需 CI 名称，可重复传入")
+    parser.add_argument("--require-workflow", action="append", required=True, help="项目规定的必需 CI 名称，可重复传入")
     parser.add_argument("--previous-tag", help="已有上一发布时，比对其 CHANGELOG 与本次提交")
-    parser.add_argument("--remote", help="推送后核对本地及远端标签；省略时核对工作区发布文件")
+    parser.add_argument("--remote", help="发布后核对远端标签；省略时核对工作区发布文件")
+    parser.add_argument("--publication-remote", help="用于核对历史基线的发布远端名称")
+    parser.add_argument("--published-ref", help="发布远端已经持有的祖先分支或标签的完整引用")
+    parser.add_argument("--pipeline-tag", action="store_true", help="标签由发布流水线创建，直接核对远端提交")
     args = parser.parse_args()
+    if bool(args.publication_remote) != bool(args.published_ref):
+        parser.error("--publication-remote 与 --published-ref 需要同时指定")
+    if args.remote and args.publication_remote and args.remote != args.publication_remote:
+        parser.error("发布前后的远端须相同")
+    if args.generated_notes and (args.previous_tag or args.changelog_entry):
+        parser.error("--previous-tag 和 --changelog-entry 仅用于仓内变更日志")
+    if args.pipeline_tag and not args.remote:
+        parser.error("--pipeline-tag 需要 --remote")
     try:
         verify(args)
     except (ValueError, OSError, KeyError, TypeError) as exc:

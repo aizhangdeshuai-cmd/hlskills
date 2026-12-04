@@ -32,7 +32,7 @@ description: 从既有代码库逆向建档，按事实、分层约束和接手�
 | 数据库与 ER | `--only database` | API 与入口 | `--only api` | 前端规范 | `--only ui` |
 | 代码质量 | `--only quality` | 安全基线 | `--only security` | 技术债 | `--only debt` |
 
-每个阶段结束，给出更新的绝对路径、章节与行数、可核查的数量、失败项和未决冲突。全套产物复用项目既有 `knowledge/`，事实、规则、集成视图和决策速查是其中的章节职能。每个主题保留一个正文，缺合适主题时续写 `knowledge/README.md`，首页和各视图只链接明细。证据与复验命令一同交接，具体格式见[核验协议](verification.md)。[hlkb 归档与检索约定](../hlkb/README.md#接收旧项目交付物)
+每个阶段结束，给出更新的绝对路径、章节与行数、可核查的数量、失败项和未决冲突。全套产物复用项目既有 `knowledge/`，事实、规则、集成视图和决策速查是其中的章节职能。新建条目按职责归档：架构归 `knowledge/architecture/`，开发约束归 `standards/`，安全基线归 `security/`，外部集成归 `integrations/`，API 与数据字典归 `api/`、`db/`。这些目录均位于 `knowledge/`。首页链接权威条目。已有旧库正文按原位置增补。证据与复验命令一同交接，具体格式见[核验协议](verification.md)。[hlkb 归档与检索约定](../hlkb/README.md#接收旧项目交付物)
 
 ## 角色与下游
 
