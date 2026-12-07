@@ -90,8 +90,15 @@ def direct_link(path, target):
     # Compare the first hop, even for a retired source. Never claim an indirect alias.
     if target is None or not path.is_symlink():
         return False
-    first_hop = path.parent / os.readlink(path)
-    return Path(os.path.abspath(first_hop)) == target and first_hop.resolve() == target
+    return points_directly_to(path.parent / os.readlink(path), target)
+
+
+def points_directly_to(first_hop, target):
+    entry = Path(os.path.abspath(first_hop))
+    home = Path.home()
+    if entry.is_relative_to(home):
+        entry = home.resolve() / entry.relative_to(home)
+    return entry == target and first_hop.resolve() == target
 
 
 def inventory(root, catalog, host, home, ledger, uninstall, migrating, migrate_borrowed):
@@ -187,14 +194,33 @@ def lock_state(stack, folder):
         fcntl.flock(handle, fcntl.LOCK_EX)
 
 
+def print_capabilities(hosts):
+    catalog = json.loads(Path(__file__).resolve().with_name("capabilities.json").read_text(encoding="utf8"))
+    print("本库分发能力（当前会话的角色委派、项目 hook 和浏览器执行状态须分别实测）")
+    for host in hosts:
+        print(f"[{host}]")
+        for item in catalog.values():
+            mode = item["hosts"][host]
+            print(f"  {item['label']}（{'、'.join(item['skills'])}）　{item['modes'][mode]}")
+
+
 def run(args):
     root = Path(__file__).resolve().parents[1]
-    home = Path.home()
+    hosts = ("claude", "codex", "cursor") if args.host == "all" else [args.host]
+    print("技能来源：", root)
+    if args.capabilities:
+        print_capabilities(hosts)
+        return 0
+    if args.check:
+        try:
+            print_capabilities(hosts)
+        except FileNotFoundError as exc:
+            print(f"能力清单缺失：{exc.filename}。本次仅核对安装入口；查询分发能力请使用完整 checkout。", file=sys.stderr)
+        print("安装自检核对宿主入口的来源、缺失、退役情况和导航索引。")
+    home = Path.home().resolve()
     state = home / ".local/state/hlskills"
     key = hashlib.sha256(os.fsencode(root)).hexdigest()
     catalog = state / "catalogs" / key
-    hosts = ("claude", "codex", "cursor") if args.host == "all" else [args.host]
-    print("技能来源：", root)
     with ExitStack() as stack:
         if not args.check:
             lock_state(stack, state)
@@ -208,7 +234,7 @@ def run(args):
                      ".claude/skills/hlskills": ("claude",), ".cursor/skills/hlskills": ("cursor",)}
         if not isinstance(backups, dict) or any(
                 name not in consumers or not isinstance(raw, str) or
-                Path(os.path.abspath((home / name).parent / raw)) != root for name, raw in backups.items()):
+                not points_directly_to((home / name).parent / raw, root) for name, raw in backups.items()):
             raise ValueError(f"借用链接记录格式错误：{backups_file}")
         migrating = set()
         for host in hosts:
@@ -276,6 +302,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", choices=["claude", "codex", "cursor", "all"])
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--capabilities", action="store_true", help="只读查看本库对所选宿主提供的能力")
     mode.add_argument("--uninstall", action="store_true")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--migrate-borrowed", action="store_true",

@@ -30,7 +30,8 @@ printf '%s' "$DETAIL_CODE"
 ''')
             curl.chmod(0o755)
             env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"],
-                       HEALTH_URL="live", HEALTH_DETAIL_URL="detail", CANARY_URL="page", BROWSER_TOOLS_DIR=tmp)
+                       HEALTH_URL="live", HEALTH_DETAIL_URL="detail", CANARY_URL="page", BROWSER_TOOLS_DIR=tmp,
+                       RELEASE_SHA="a" * 40)
             for live, detail, body, transport, ready in [
                 ("200", "200", healthy, 0, True),
                 ("302", "200", healthy, 0, False),

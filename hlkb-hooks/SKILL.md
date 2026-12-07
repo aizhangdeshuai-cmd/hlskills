@@ -9,7 +9,7 @@ description: 一键把"代码改动→knowledge/ 同步"的 PreToolUse+PostToolU
 
 > ## ⚠️ 能力边界声明(先读)
 >
-> 本技能**只在 Claude Code 真生效** —— PreToolUse 阻断靠 harness 真实执行 `exit 2 + stderr`,PostToolUse 提示通过结构化 `hookSpecificOutput.additionalContext` 传给 Claude。Codex CLI / Cursor **不解析 hooks**（见根 README「平台支持分级」小节）,需要走 `AGENTS.md` 铁律。
+> 本库的项目 hook 安装到 Claude Code。配置生效后，PreToolUse 用退出码 2 和 stderr 阻断操作，PostToolUse 通过 `hookSpecificOutput.additionalContext` 传回提醒。各宿主的安装方式见[能力清单](../hlsetup/capabilities.json)。
 >
 > 配套项目内 `<项目>/CLAUDE.md` 写铁律才能提升 Agent 自觉率,否则 hook 兜底兜不住漏掉的(架构决策/术语新增/状态机变化,这些 hook 模式匹配不到)。
 
@@ -108,7 +108,7 @@ bash "$HLKB_HOOKS_DIR/install.sh" --dry-run
 | 候选新增或修改 `knowledge/test/evidence/` 下的原始材料 | PreToolUse exit 2 | 保留工作文件和用户原暂存状态，单独准备可提交内容。已获授权停止跟踪时，候选仅删除原件的索引记录可通过。 |
 | `--no-verify` 或 `[skip-kb-sync]` | 跳过知识同步 | 仍检查原始测试证据。 |
 | 无 `.hlskills` / 无 `knowledge/` | PreToolUse exit 0 | 不启用(非 hlskills 项目零干扰) |
-| Codex / Cursor 平台 | 无 hook 解析 | 无效,改用 `AGENTS.md` 铁律 |
+| Codex / Cursor 平台 | 本库提供项目规则与独立核查脚本 | 按项目规则核对同步要求，按需执行下方路径检查 |
 
 ---
 
@@ -161,7 +161,6 @@ bash hlkb-hooks/verify-paths.sh . --strict
 
 - ❌ **不改 `hlhooks/SKILL.md`** —— hooks 协议说明单一可信源在根 `hlhooks/SKILL.md`,本文件只引用不重复
 - ❌ **不替你写 knowledge 条目** —— hook 只检查"改 src/** 有没有同时改 knowledge/**",内容质量靠 executor / analyst / architect 各自负责
-- ❌ **不做 Codex / Cursor 适配** —— 那些平台没 hooks,需用 `AGENTS.md` 铁律（见 README「平台支持分级」）
 
 ---
 

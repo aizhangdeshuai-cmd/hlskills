@@ -1,6 +1,6 @@
 ---
 name: hlwrite-skill
-description: hlskills 技能写作方法论,定义技能结构(SKILL.md frontmatter + 段落规范)、user-invoked vs model-invoked 区分、可预测性原则、避免常见反模式(过度抽象/接管流程/不可验证)。Use when 编写/编辑/评审 hlskills 子技能 SKILL.md。通过 /hlwrite-skill 调用。
+description: 编写、评审和评测 hlskills 子技能。用于设计技能的触发条件、登记新入口、盲测路由或验证实际交付。通过 /hlwrite-skill 调用。
 ---
 
 # hlskills 技能写作方法论
@@ -25,7 +25,7 @@ description: hlskills 技能写作方法论,定义技能结构(SKILL.md frontmat
 ```markdown
 ---
 name: hlxxx
-description: 一句话定位 + Use when 触发条件 + 通过 /hlxxx 调用。
+description: 用于用户要完成某项具体任务时，交付可核验的结果。
 ---
 
 # 技能标题
@@ -54,15 +54,15 @@ description: 一句话定位 + Use when 触发条件 + 通过 /hlxxx 调用。
 ## 不在本技能范围(边界)
 ```
 
-## user-invoked vs model-invoked
+## 技能如何被选中
 
-| 类型 | 触发 | 职责 | 例子 |
-|------|------|------|------|
-| user-invoked | 用户显式 `/hlxxx` | 在用户指定的范围内完成任务 | hlpm / hldev |
-| model-invoked | 用户或 Agent 自动调 | 可复用纪律(单一职责) | hlcode / hlapi / hldesign |
+在 `description` 写出触发任务和交付物，使宿主可以从自然语言选择技能。例如「给请假系统写一份撤回需求的 PRD」选 `hlpm`，「接手已确认的产品包并交付候选」选 `hldev`。用户也可直接点名技能，其他技能可按已委派的范围引用它。提供 Claude Code 斜杠命令时，两种入口加载同一份正文，交付范围沿用用户的委派。
 
-- 按用户已授权的任务范围交付。跨阶段时传递实际产物和验证记录，发布与部署沿用各自的授权条件。
-- model-invoked 是"纪律载体",任何技能可引用
+## 新增技能时登记入口
+
+1. 将技能放在仓库根目录的 `hlxxx/SKILL.md`，让 `name` 与目录同名。在[根索引](../SKILL.md)的子技能表添加一条指向该文件的链接，按实际目录数更新索引和 [README](../README.md) 中的技能数。[结构测试](../tests/test_skill_structure.py)会核对索引声明的数量和各项链接。
+2. 常规技能填好自然语言触发条件即可。需要随库分发 Claude Code 快捷命令时，参照[现有命令文件](../.claude/commands/hlwrite-skill.md)创建 `.claude/commands/hlxxx.md`，加载同名技能并传递用户参数，再在技能描述中注明「通过 /hlxxx 调用」。
+3. 从 hlskills 源码仓库根目录运行 `python3 -B -m unittest discover -s tests -p test_skill_structure.py`，核对索引、命令文件、名称和链接。要在已安装的宿主使用新增入口时，按[安装说明](../hlsetup/SKILL.md)更新该宿主的安装并运行 `--check`，确认导航和技能均来自本次 checkout。
 
 ## 写作反模式(避免)
 
@@ -96,7 +96,10 @@ description: 一句话定位 + Use when 触发条件 + 通过 /hlxxx 调用。
 
 ## 验证路由和实际交付
 
-改动触发描述、任务流程或验收条件时，用项目自己的同一批题在独立会话比较旧版与新版。路由覆盖直接命中、相邻意图和无需调用，交付题选可观察结果的实际任务。运行 `python3 hlwrite-skill/evals/evaluate.py --cases "$SUITE" blind routing` 取得无答案题面，交付题将 `routing` 换成 `delivery`。只给答题者本次题面和对应版本的技能。题集格式、评分与真实用量登记见[盲测运行说明](evals/README.md)。
+改动触发条件、任务流程或验收条件时，用同一批题复测旧版和新版。从 hlskills 源码仓库根目录运行 `python3 hlwrite-skill/evals/evaluate.py --cases "$SUITE" blind routing` 取得路由题面，交付测评选 `blind delivery`。`SUITE` 是本次题集的路径。
+
+- **路由题**覆盖直接命中、相邻意图和无需调用。两版使用相同的宿主、模型与候选技能集合，仅替换待测版本。每题新开会话，只发送题面，让宿主自行选择，记录实际首选技能或确实未触发的 `null`。期望技能和评分判据留给复核人。
+- **交付题**验证实际任务的可观察结果。每题、每版分别新开会话，提供该题、指定版本的技能和执行所需的材料。保存输出与产物，由看不到版本的复核人按判据评分。[题集、评分与用量登记](evals/README.md)
 
 ## 关联
 

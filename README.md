@@ -14,7 +14,7 @@
 | 排查已有功能缺陷 | `Skill hlbug "导出结果缺少筛选后的最后一条订单"` |
 | 查询项目知识和依据 | `Skill hlkb "订单导出有哪些已确认的限制？找出现行规则和证据位置"` |
 
-一个人改已有页面时，可跟着[订单列表空状态示例](hlpm/examples/order-list-empty/README.md)走一遍，从一页 Mini PRD 到浏览器在旧版和候选上复跑同一条用例。
+一个人只改订单列表的空态文案并自行验证，可以用一页 Mini PRD，在旧版和候选上复跑同一条用户路径。从需求开始，若本次要落实“客服可导出、财务只读”，或要交给独立 QA 验收，就准备正式交接包。只委托写 PRD 时，在文档里写清两个角色各自的预期即可。[单人小改示例](hlpm/examples/order-list-empty/README.md) · [选择交付终点](hlpm/SKILL.md#选择本次交付终点)
 
 `hlpm`、`hldev`、`hltest`、`hlbug` 启动时检查项目 `AGENTS.md` 和长期知识库。开发工具的全局 `AGENTS.md` 已有完整的 12 条规则时，项目直接继承。全局规则不全时，经用户同意，只向项目文件追加它自身缺少的条目，使项目独立具备全部 12 条。同一任务交接时沿用用户的选择。每条规则的反例与做法可按编号查阅。[项目启动检查](hlkb/SKILL.md#项目启动检查) · [12 条反例与做法](hlkb/examples/agent-rule-examples.md)
 
@@ -100,15 +100,15 @@
 
 ## 平台支持分级与安装
 
-在要使用的 **hlskills 仓库根目录** 运行对应命令。安装器打印实际来源。修改已链接的专项技能、角色和命令后，宿主可直接读到新内容。总入口使用单独的导航目录；修改根 `SKILL.md`、新增或退役技能后，重跑安装更新导航。
+从要使用的 **hlskills 仓库根目录** 运行 `python3 hlsetup/install.py all --capabilities`，可在安装前查看三种宿主的技能入口、角色、项目 hook 和浏览器取证条件。查询和安装后的 `--check` 共用[宿主能力清单](./hlsetup/capabilities.json)。项目 hook 是否触发、角色是否独立参与和浏览器操作结果，须在实际任务中验证。
 
-| 平台 | 安装命令 | 入口与能力 |
-|------|----------|------------|
-| Claude Code | `python3 hlsetup/install.py claude` | 安装技能、命令文件和角色定义。项目权限与知识库 hook 单独启用。 |
-| Codex | `python3 hlsetup/install.py codex` | 安装到 `~/.agents/skills/`，从同一 checkout 读取所需角色。旧版专属目录的同源安装会迁移。 |
-| Cursor | `python3 hlsetup/install.py cursor` | 从链接的技能目录读取同源角色。项目规则可写入 `.cursor/rules/`。 |
+| 平台 | 安装命令 |
+|------|----------|
+| Claude Code | `python3 hlsetup/install.py claude` |
+| Codex | `python3 hlsetup/install.py codex` |
+| Cursor | `python3 hlsetup/install.py cursor` |
 
-安装后用同一命令加 `--check` 核对入口的来源、缺失、退役情况及总索引是否与当前源码一致。更新后重跑安装会补齐新入口并清理本库旧链接。来源冲突、卸载及候选归档验证步骤见 [hlsetup](./hlsetup/SKILL.md)。
+安装器打印实际来源。修改已链接的专项技能、角色和命令后，宿主可直接读到新内容。安装后用同一命令加 `--check` 核对入口的来源、缺失、退役情况及总索引是否与当前源码一致。修改根 `SKILL.md`、新增或退役技能后，重跑安装更新导航。来源冲突、卸载及候选归档验证步骤见 [hlsetup](./hlsetup/SKILL.md)。
 
 ## 许可证
 

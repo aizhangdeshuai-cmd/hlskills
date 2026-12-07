@@ -364,8 +364,13 @@ def evaluate(manifest_path, plan_path, candidate, expected_digest, expected_spec
     viewports = {}
     for key, case in cases.items():
         browser_contract = "prototype_match" in case or case.get("reference", {}).get("mode") == "browser"
-        manual_ui = any("assertion_status" in row for row in evidence[key])
-        if (browser_contract and (case.get("required_variants") or manual_ui)) or (not browser_contract and "viewport" in case):
+        if browser_contract:
+            # The comparison checks its own viewport. Check the accompanying business runs separately.
+            check_viewport = case.get("required_variants") or any(
+                "viewport" in row or "assertion_status" in row for row in evidence[key])
+        else:
+            check_viewport = "viewport" in case
+        if check_viewport:
             viewports[key] = "x".join(map(str, scenario_viewport(plan_path.parent, case)))
     for key, observations in evidence.items():
         statuses = {row["status"] for row in observations}

@@ -159,6 +159,20 @@ class HandoffEvidence(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("占位", run.stderr)
 
+    def test_required_nfr_needs_visible_content_beyond_table_headings(self):
+        table = "# 非功能需求\n\n指标 | 验证方法\n:--- | ---:\n"
+        template = (ROOT / "hlpm/templates/non-functional-requirements.md").read_text()
+        navigation_and_headings = "\n".join(line for line in template.splitlines() if "{" not in line)
+        for body in (table, table + " | \n", "# 非功能需求\n<!--\n收据查询的延迟指标待讨论\n-->",
+                     navigation_and_headings + "\n" + table):
+            self.nfr.write_text(body)
+            run = self.handoff()
+            self.assertNotEqual(run.returncode, 0, run.stdout)
+            self.assertIn(self.nfr.name, run.stderr)
+            self.assertNotIn("spec_sha256=", run.stdout)
+        self.nfr.write_text(navigation_and_headings + "\n" + table + "P95 < 300ms | 回放生产样本\n<!-- {TODO} -->")
+        self.assertEqual(self.handoff().returncode, 0)
+
     def score(self, props):
         sha = "a" * 40
         suite = ET.Element("testsuite")

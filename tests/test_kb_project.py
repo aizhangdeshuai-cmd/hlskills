@@ -90,6 +90,36 @@ class ProjectStartup(unittest.TestCase):
         self.assertTrue(self.agents.read_text().strip())
         self.assertFalse(self.knowledge.exists())
 
+    def test_generated_agents_include_workflow_routing_with_or_without_global_rules(self):
+        workflow = CLI.parent / "templates/agent-workflows.md"
+        for inherited in (False, True):
+            with self.subTest(inherited=inherited):
+                if self.agents.exists():
+                    self.agents.unlink()
+                if inherited:
+                    self.tool_file(RULES.read_text())
+                self.init("agents")
+                text = self.agents.read_text()
+                for name in ("hlpm", "hldev", "hlbug", "hltest", "hlreview", "hlkb"):
+                    self.assertIn("`" + name + "`", text)
+                self.assertIn("先加载对应技能", text)
+                self.assertIn(workflow.read_text().strip(), text)
+                original = self.agents.read_bytes()
+                self.init("agents")
+                self.assertEqual(self.agents.read_bytes(), original)
+
+    def test_blank_agents_get_workflow_but_check_and_knowledge_only_do_not_write_it(self):
+        self.agents.write_text(" ")
+        self.status("empty", "missing")
+        self.init("knowledge")
+        self.assertEqual(self.agents.read_text(), " ")
+        self.init("agents")
+        self.assertIn("`hlpm`", self.agents.read_text())
+
+    def test_workflow_template_is_referenced_by_manual_constraint_template(self):
+        template = (CLI.parent / "templates/claude-md.template.md").read_text()
+        self.assertIn("(agent-workflows.md)", template)
+
     def test_approved_knowledge_only_does_not_create_rules(self):
         self.init('knowledge')
         self.status('missing', 'present')
@@ -232,6 +262,60 @@ class ProjectStartup(unittest.TestCase):
         conflicts = json.loads(checked.stdout)['knowledge']['delivery']['ignored']
         self.assertEqual([row['path'] for row in conflicts],
                          ['knowledge/test/reports/run-01/manifest.json', 'knowledge/test/reports/run-01/result.md'])
+
+    def test_ignored_current_package_is_reported_for_both_version_locations_and_index_formats(self):
+        subprocess.run(['git', 'init', '-q', self.project], check=True)
+        self.init('knowledge')
+        canonical = self.knowledge / 'doc/prd.md'
+        legacy = self.knowledge / 'prd.md'
+        (self.project / '.gitignore').write_text('v*/\n')
+        for package in ('knowledge/doc/v2', 'docs/v3'):
+            folder = self.project / package
+            folder.mkdir(parents=True)
+            (folder / 'prd.md').write_text('# 已交付需求')
+            (folder / 'acceptance-plan.json').write_text('{}')
+            (folder / 'capture.png').write_bytes(b'local only')
+            for index in (canonical, legacy):
+                if index == legacy:
+                    canonical.unlink()
+                target = os.path.relpath(folder / 'prd.md', index.parent)
+                index.write_text(f'# 需求索引\n[当前交接包]({Path(target).as_posix()})\n')
+                result = self.cli('--root', self.project, 'check-project')
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                conflicts = json.loads(result.stdout)['knowledge']['delivery']['ignored']
+                self.assertEqual([row['path'] for row in conflicts],
+                                 [f'{package}/acceptance-plan.json', f'{package}/prd.md'])
+        current_prd = self.project / 'docs/v3/prd.md'
+        current_prd.unlink()
+        checked = self.cli('--root', self.project, 'check-project')
+        self.assertEqual(checked.returncode, 2)
+        conflicts = json.loads(checked.stdout)['knowledge']['delivery']['ignored']
+        self.assertIn('docs/v3/prd.md', [row['path'] for row in conflicts])
+        current_prd.write_text('# 已交付需求')
+        subprocess.run(['git', '-C', self.project, 'add', '-f', 'docs/v3/prd.md',
+                        'docs/v3/acceptance-plan.json'], check=True)
+        self.status('missing', 'present')
+
+    def test_ignored_prototype_asset_is_required_only_when_listed_in_the_record(self):
+        subprocess.run(['git', 'init', '-q', self.project], check=True)
+        self.init('knowledge')
+        (self.knowledge / 'doc/prd.md').write_text('[当前交接包](v2/prd.md)')
+        package = self.knowledge / 'doc/v2'
+        design = package / 'design'
+        checks = design / 'checks'
+        checks.mkdir(parents=True)
+        (package / 'prd.md').write_text('# 收据详情')
+        (self.project / '.gitignore').write_text('*.svg\n*.png\n')
+        for name in ('status.svg', 'unused.svg', 'screenshot-status.png'):
+            (design / name).write_bytes(b'asset')
+        report = checks / 'TC-01.json'
+        report.write_text(json.dumps({'status': 'pass', 'resources': {'status.svg': 'a' * 64}}))
+        checked = self.cli('--root', self.project, 'check-project')
+        self.assertEqual(checked.returncode, 2, checked.stdout + checked.stderr)
+        conflicts = json.loads(checked.stdout)['knowledge']['delivery']['ignored']
+        self.assertEqual([row['path'] for row in conflicts], ['knowledge/doc/v2/design/status.svg'])
+        (self.project / '.gitignore').write_text('*.svg\n*.png\n!status.svg\n')
+        self.status('missing', 'present')
 
     def test_existing_index_only_adds_missing_live_links_and_preserves_metadata_and_bytes(self):
         self.knowledge.mkdir()

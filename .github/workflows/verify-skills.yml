@@ -30,5 +30,7 @@ jobs:
           cd "$RUNNER_TEMP/candidate"
           test -f tests/test_install_lifecycle.py
           test -f checks/test_packaged_browser.py
+          test -f browser_tools/test_browse.py
           python -B -m unittest discover -s tests
           python -B -m unittest discover -s checks
+          python -B -m unittest discover -s browser_tools

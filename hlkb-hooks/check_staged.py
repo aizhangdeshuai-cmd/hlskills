@@ -11,13 +11,56 @@ import sys
 from tempfile import TemporaryDirectory
 
 
+def without_data_heredocs(command):
+    """Remove plain cat/tee input before shlex interprets quotes in its data."""
+    # Restrict this shortcut to simple commands. Shell programs and substitutions
+    # can execute commands from their input and must still reach the commit check.
+    header = re.compile(r"""(?mx)
+        ^(?P<head>[ \t]*(?:[-\w./]+/)?(?:cat|tee)(?=[ \t>]|<<)[^;&|`()<\n#]*)
+        <<(?P<tabs>-?)[ \t]*(?P<quote>['"]?)(?P<end>[\w.-]+)(?P=quote)
+        (?P<tail>(?:[ \t>][^;&|`()<\n#]*)?)\n""")
+    parts = []
+    start = 0
+    for match in header.finditer(command):
+        if match.start() < start:
+            continue
+        before = command[start:match.start()]
+        try:
+            shlex.split(before, comments=True)
+            shlex.split(match["head"])
+            shlex.split(match["tail"])
+        except ValueError:  # The command or redirection can occur inside a quoted argument.
+            continue
+        indent = r"\t*" if match["tabs"] else ""
+        end = re.compile("^" + indent + re.escape(match["end"]) + r"(?:\n|$)", re.M).search(command, match.end())
+        if end is None:
+            continue
+        body = command[match.end():end.start()]
+        if not match["quote"] and ("$(" in body or "`" in body):
+            continue
+        parts.extend((before, ";\n"))
+        start = end.end()
+    return "".join(parts) + command[start:]
+
+
 def tokens_for(command):
+    if "\n" in command:
+        if "<<" in command:
+            command = without_data_heredocs(command)
+        # shlex merges unquoted newlines with spaces. Keep new commands distinct
+        # while preserving multiline quotes and shell line continuations.
+        shell_text = r'''(?<!\S)\#[^\n]*|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]|\n'''
+        separators = {"\n": "\n ; \n", "\\\n": ""}
+        command = re.sub(shell_text, lambda match: separators.get(match[0], match[0]), command)
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
     lexer.whitespace_split = True
     return list(lexer)
 
 
 def commits_in(command):
+    # shlex can join quoted or escaped word fragments to spell the git executable.
+    if "git" not in command.translate(str.maketrans("", "", "'\"\\\n")):
+        return [], False
     tokens = tokens_for(command)
     commits = []
     prior_add = False

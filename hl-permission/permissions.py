@@ -59,7 +59,7 @@ def update(root, off):
         print(f"已移除 {len(allow) - len(remaining)} 项授权：{settings}")
     else:
         settings.parent.mkdir(parents=True, exist_ok=True)
-        # Replace the old, ineffective rules while preserving unrelated permissions.
+        # Replace only the legacy rules that this install recorded.
         stale = [rule for rule in legacy if rule in allow and rule in owned]
         allow = [rule for rule in allow if rule not in stale]
         added = [rule for rule in rules if rule not in allow]
@@ -69,7 +69,12 @@ def update(root, off):
             data.setdefault("permissions", {})["allow"] = allow + added
             save(settings, data)
         print(f"已添加 {len(added)} 项文件授权、移除 {len(stale)} 项旧规则：{settings}")
-        print(f"匹配范围：{absolute}；Bash 命令仍按宿主权限逐项确认")
+        print(f"文件匹配范围：{absolute}。Bash 权限由宿主和项目的现有配置决定。")
+
+    unowned = [rule for rule in legacy if rule in allow and rule not in owned]
+    if unowned and (not off or state.exists()):
+        print(f"以下旧格式 allow 规则的来源未登记，已保留在 {settings}：", *unowned, sep="\n")
+        print("请核对各项用途。需要撤销时，从 permissions.allow 中逐项移除相应规则。")
 
 
 if __name__ == "__main__":

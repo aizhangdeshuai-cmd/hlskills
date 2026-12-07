@@ -1,8 +1,11 @@
 """Offline acceptance test: runs a real, isolated Chromium on a local fixture."""
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from functools import partial
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -16,6 +19,42 @@ SCRIPT = Path(__file__).resolve().with_name("browse.py")
 
 
 class BrowserWorkflow(unittest.TestCase):
+    def test_canary_samples_retain_screenshots_from_each_round(self):
+        guide = SCRIPT.parents[1] / "hldeploy/SKILL.md"
+        example, = [code for code in re.findall(r"```sh\n(.*?)\n```", guide.read_text(), re.S)
+                    if "HEALTH_DETAIL_URL" in code]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "health").write_text("ok")
+            (root / "detail").write_text('{"dependencies":{"database":"ready","cache":"ready"}}')
+            handler = partial(SimpleHTTPRequestHandler, directory=tmp)
+            with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+                Thread(target=server.serve_forever, daemon=True).start()
+                url = f"http://127.0.0.1:{server.server_port}"
+                env = dict(os.environ, HEALTH_URL=url + "/health", HEALTH_DETAIL_URL=url + "/detail",
+                           CANARY_URL=url + "/orders.html", BROWSER_TOOLS_DIR=str(SCRIPT.parent),
+                           RELEASE_SHA="b" * 40, PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"])
+                evidence = root / "knowledge/test/evidence"
+                previous = {}
+                try:
+                    for color in ("blue", "green"):
+                        (root / "orders.html").write_text(
+                            f'<link rel="icon" href="data:,"><style>body{{background:{color}}}</style><main>Orders</main>')
+                        run = subprocess.run(["sh", "-c", example], cwd=root, env=env, text=True, capture_output=True)
+                        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                        current = {p: p.read_bytes() for p in evidence.rglob("*.png")}
+                        fresh = current.keys() - previous.keys()
+                        self.assertEqual(len(fresh), 3, "each sample must get its own three screenshots")
+                        for path, original in previous.items():
+                            self.assertEqual(current[path], original, "an earlier report must still resolve to its original image")
+                        directory, = {p.parent for p in fresh}
+                        self.assertIn(str(directory.relative_to(root)), run.stdout)
+                        previous = current
+                    for directory in {p.parent for p in previous}:
+                        self.assertEqual((directory / "revision.txt").read_text().strip(), env["RELEASE_SHA"])
+                finally:
+                    server.shutdown()
+
     def test_appointment_demo_on_a_phone_saves_once_and_can_be_restarted(self):
         from playwright.sync_api import expect, sync_playwright
 

@@ -101,12 +101,17 @@ for name in ("database", "cache"):
         sys.exit(f"必需依赖 {name} 未就绪")
 PY
 # UI 服务继续核对关键页面；BROWSER_TOOLS_DIR 为本库 browser_tools 目录。
+: "${RELEASE_SHA:?请设置已核对的发布提交 SHA}"
+mkdir -p knowledge/test/evidence
+sample_dir=$(mktemp -d knowledge/test/evidence/canary-XXXXXXXX)
+printf '%s\n' "$RELEASE_SHA" > "$sample_dir/revision.txt"
+printf '本轮 UI 证据目录 %s\n' "$sample_dir"
 python3 "$BROWSER_TOOLS_DIR/browse.py" "$CANARY_URL" \
-  'visible main' 'console --errors' 'perf' 'responsive knowledge/test/evidence/canary-layout' 'expect-clean' 'expect-network-clean'
+  'visible main' 'console --errors' 'perf' "responsive $sample_dir/layout" 'expect-clean' 'expect-network-clean'
 ```
 
 1. 在部署约定的启动窗口内分别核对探活和依赖健康的 HTTP 状态；按项目定义逐项判读依赖 JSON 的就绪字段。任一必需依赖降级、重定向或超时，不能按健康通过记录。
-2. 在相同的关键页面核对控制台、三种视口截图和导航耗时。性能告警用项目阈值与部署前基线判断；缺少基线时只报告测量值。
+2. 在相同的关键页面核对控制台、三种视口截图和导航耗时。每次采样都会输出独立的证据目录，内含本次发布的提交 SHA。将该目录和采样时间记入本轮报告。性能告警用项目阈值与部署前基线判断；缺少基线时只报告测量值。
 3. 在约定的观察窗口内复查错误率、延迟与核心路径。记录采样时间、版本和异常，达到发布计划的回滚条件时按该计划处理。一次截图或一次成功响应只证明该次采样。
 
 ---

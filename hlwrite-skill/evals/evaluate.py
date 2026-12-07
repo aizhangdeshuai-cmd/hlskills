@@ -9,6 +9,7 @@ import sys
 
 CASES = Path(__file__).with_name("cases.json")
 METRICS = ("input_tokens", "cached_input_tokens", "output_tokens", "elapsed_seconds", "followups")
+UNKNOWN_ENVIRONMENT_VALUES = {"", "unknown", "n/a", "未知", "未核实", "<宿主及测量方式>", "<实际模型>"}
 
 
 def read(path):
@@ -72,7 +73,8 @@ def blind(cases, suite):
 
 
 def score(run, cases, suite):
-    if not isinstance(run, dict) or run.get("suite_sha256") != fingerprint(cases, suite):
+    suite_sha256 = fingerprint(cases, suite)
+    if not isinstance(run, dict) or run.get("suite_sha256") != suite_sha256:
         raise ValueError("suite_sha256 须与本次盲测题集和范围一致")
     values = run.get("metrics", {})
     if not isinstance(values, dict) or values.keys() - set(METRICS):
@@ -82,6 +84,7 @@ def score(run, cases, suite):
                                   or (key != "elapsed_seconds" and type(value) is not int)):
             raise ValueError(f"{key} 须填实际非负用量或 null")
     result = {
+        "suite": suite, "suite_sha256": suite_sha256,
         "revision": run.get("revision"), "host": run.get("host"), "model": run.get("model"),
         "metrics": {k: values.get(k) for k in METRICS}, "scores": {}, "misses": [], "incomplete": [],
     }
@@ -101,7 +104,7 @@ def score(run, cases, suite):
         routes = answers("routing", [r[0] for r in cases["routing"]])
         for key, _, group, expected in cases["routing"]:
             actual = routes.get(key)
-            if key not in routes or (actual is not None and not isinstance(actual, str)):
+            if key not in routes or (actual is not None and (not isinstance(actual, str) or not actual.strip())):
                 result["incomplete"].append(key)
                 tally(group, False)
                 continue
@@ -136,8 +139,13 @@ def score(run, cases, suite):
 
 
 def compare(old, new):
+    def same_environment_value(key):
+        value = old[key]
+        return isinstance(value, str) and value.strip().casefold() not in UNKNOWN_ENVIRONMENT_VALUES and value == new[key]
+
     comparable = (not old["incomplete"] and not new["incomplete"]
-                  and all(old[k] and old[k] == new[k] for k in ("host", "model")))
+                  and all(isinstance(run["revision"], str) and run["revision"].strip() for run in (old, new))
+                  and all(same_environment_value(k) for k in ("host", "model")))
     return {
         "comparable": comparable,
         "candidate_minus_baseline_passed": {

@@ -26,7 +26,8 @@ class InstallLifecycle(unittest.TestCase):
         self.root = self.base / "checkout"
         (self.root / "hlsetup").mkdir(parents=True)
         shutil.copyfile(REPO / "hlsetup/install.py", self.root / "hlsetup/install.py")
-        for source in ("SKILL.md", "hlsetup/SKILL.md", "hlpm/SKILL.md", ".claude/commands/hlpm.md",
+        for source in ("README.md", "SKILL.md", "hlsetup/SKILL.md", "hlsetup/capabilities.json",
+                       "hlpm/SKILL.md", ".claude/commands/hlpm.md",
                        "agents/verifier.md", "agents/critic.md"):
             file = self.root / source
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -37,6 +38,63 @@ class InstallLifecycle(unittest.TestCase):
                               env=self.env, capture_output=True, text=True)
         self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
         return proc
+
+    def test_capability_query_is_read_only_and_check_still_rejects_missing_or_conflicting_links(self):
+        query = self.install("codex", "--capabilities").stdout
+        self.assertIn("[codex]", query)
+        self.assertNotIn("[claude]", query)
+        self.assertNotIn("[cursor]", query)
+        self.assertEqual(list(self.home.iterdir()), [])
+        missing = self.install("codex", "--check", code=1)
+        self.assertIn(query, missing.stdout)
+        self.assertIn("缺失：", missing.stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+        self.install("codex")
+        self.assertIn(query, self.install("codex", "--check").stdout)
+        link = self.home / ".agents/skills/hlpm"
+        link.unlink()
+        link.symlink_to(self.project)
+        conflict = self.install("codex", "--check", code=1)
+        self.assertIn(query, conflict.stdout)
+        self.assertIn(f"来源冲突：{link}", conflict.stderr)
+        self.assertEqual(link.resolve(), self.project)
+
+    def test_host_capabilities_match_installed_entries_and_navigation(self):
+        source = self.root / "hlsetup/capabilities.json"
+        capabilities = json.loads(source.read_text(encoding="utf8"))
+        self.install("all")
+        for host in ("claude", "codex", "cursor"):
+            with self.subTest(host=host):
+                report = self.install(host, "--check").stdout
+                for feature in ("entries", "roles", "project_hooks", "browser_evidence"):
+                    item = capabilities[feature]
+                    self.assertIn(item["modes"][item["hosts"][host]], report)
+                native = capabilities["roles"]["hosts"][host] == "native"
+                roles = self.home / f".{host}/agents"
+                self.assertEqual((roles / "verifier.md").is_file(), native)
+                commands = self.home / f".{host}/commands"
+                self.assertEqual((commands / "hlpm.md").is_file(), host == "claude")
+                scope = ".agents" if host == "codex" else f".{host}"
+                self.assertIn(f"~/{scope}/skills/", report)
+                index = self.home / scope / "skills/hlskills"
+                self.assertIn("(./hlsetup/capabilities.json)", (index / "README.md").read_text())
+                self.assertTrue((index / "hlsetup/capabilities.json").samefile(source))
+                self.assertTrue((index / "agents/verifier.md").samefile(self.root / "agents/verifier.md"))
+
+        self.assertEqual(list(self.project.iterdir()), [])  # project hooks are a separate opt-in
+
+    def test_entry_checks_still_work_with_a_legacy_standalone_installer(self):
+        (self.root / "hlsetup/capabilities.json").unlink()
+        query = self.install("codex", "--capabilities", code=1)
+        self.assertIn("capabilities.json", query.stderr)
+        missing = self.install("codex", "--check", code=1)
+        self.assertIn("能力清单缺失", missing.stderr)
+        self.assertIn(f"缺失：{self.home}/.agents/skills/hlpm", missing.stderr)
+        self.install("codex")
+        installed = self.install("codex", "--check")
+        self.assertIn("仅核对安装入口", installed.stderr)
+        self.assertIn("已核对", installed.stdout)
 
     def test_removed_renamed_and_reassigned_entries(self):
         self.install("all")
@@ -59,6 +117,33 @@ class InstallLifecycle(unittest.TestCase):
         self.assertEqual(user_owned.read_text(), "my independent role")
         self.install("cursor", "--check")
         self.install("codex", "--check")
+
+    def test_linked_home_checks_and_removes_current_and_previous_catalog_links(self):
+        alias = self.base / "linked home"
+        alias.symlink_to(self.home, target_is_directory=True)
+        self.env["HOME"] = str(alias)
+        self.install("all")
+        self.install("all", "--check")
+        anchors = [self.home / host / "skills/hlskills" for host in (".claude", ".cursor", ".agents")]
+        for anchor in anchors:
+            previous = alias / anchor.resolve().relative_to(self.home)
+            anchor.unlink()
+            anchor.symlink_to(previous, target_is_directory=True)
+        self.install("all", "--check")
+        self.install("all", "--uninstall")
+        for anchor in anchors:
+            self.assertFalse(anchor.is_symlink())
+            self.assertFalse((anchor.parent / "hlpm").is_symlink())
+
+    def test_uninstall_preserves_link_retargeted_through_a_user_checkout_alias(self):
+        self.install("codex")
+        checkout_alias = self.home / "current-checkout"
+        checkout_alias.symlink_to(self.root, target_is_directory=True)
+        entry = self.home / ".agents/skills/hlpm"
+        entry.unlink()
+        entry.symlink_to(checkout_alias / "hlpm", target_is_directory=True)
+        self.install("codex", "--uninstall")
+        self.assertEqual(os.readlink(entry), str(checkout_alias / "hlpm"))
 
     def test_codex_migrates_legacy_aliases_and_preserves_borrowed_shared_links(self):
         old = self.home / ".codex/skills"
@@ -198,9 +283,17 @@ class InstallLifecycle(unittest.TestCase):
                 self.assertEqual(catalog["errors"], [])
                 return catalog["skills"]
             finally:
-                deadline.cancel()
-                if proc.poll() is None:
-                    proc.kill()
+                try:
+                    # Let the CLI and its app-server finish using the temporary home.
+                    proc.stdin.close()
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+                finally:
+                    deadline.cancel()
+                    if proc.poll() is None:
+                        proc.kill()
 
 
 if __name__ == "__main__":

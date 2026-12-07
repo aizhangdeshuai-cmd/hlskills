@@ -8,10 +8,12 @@ import shutil
 
 if __package__:
     from .agent_rules import missing_rules, render_rules
-    from .layout import CATEGORIES, IGNORE_RULE, INDEX_ENTRIES, LOCAL_EVIDENCE, index_append, starter_files
+    from .layout import (CATEGORIES, IGNORE_RULE, INDEX_ENTRIES, LOCAL_EVIDENCE, index_append,
+                         pointer_entry, pointer_file, starter_files)
 else:
     from agent_rules import missing_rules, render_rules
-    from layout import CATEGORIES, IGNORE_RULE, INDEX_ENTRIES, LOCAL_EVIDENCE, index_append, starter_files
+    from layout import (CATEGORIES, IGNORE_RULE, INDEX_ENTRIES, LOCAL_EVIDENCE, index_append,
+                        pointer_entry, pointer_file, starter_files)
 
 
 RULE_EXAMPLES = 'examples/agent-rule-examples.md'
@@ -128,6 +130,9 @@ def inspect_rules(root, entry, tool_agents, no_tool_agents):
 def agents_append(existing, inherited):
     """Build only the additional text; existing project instructions stay byte-for-byte intact."""
     blocks = [] if existing.removeprefix('\ufeff').strip() else [AGENTS_STARTER.rstrip()]
+    if blocks:
+        workflow = Path(__file__).resolve().parent / 'templates/agent-workflows.md'
+        blocks.append(workflow.read_text(encoding='utf-8').rstrip())
     missing = [] if inherited else missing_rules(existing)
     if missing:
         blocks.append('## 工程协作规则\n\n' + render_rules(missing).rstrip())
@@ -229,6 +234,35 @@ def fill_knowledge(root, plan):
     return changed
 
 
+def prototype_resources(root, design):
+    """Read the design-relative resource names recorded during prototype playback."""
+    checks = design / 'checks'
+    if checks.resolve() != checks or not checks.is_dir():
+        return
+    for report in checks.glob('TC-*.json'):
+        if not report.stem[3:].isdigit():
+            continue
+        if report.is_symlink() or not report.is_file():
+            raise ValueError(f'{report} 须为项目内的普通原型运行记录')
+        try:
+            record = json.loads(report.read_text(encoding='utf-8-sig'))
+        except ValueError as exc:
+            raise ValueError(f'{report} 原型运行记录无法解析：{exc}') from exc
+        resources = record.get('resources', {}) if isinstance(record, dict) else None
+        if not isinstance(resources, dict):
+            raise ValueError(f'{report} 的 resources 须按原型相对路径登记')
+        for name in resources:
+            relative = Path(name)
+            target = design / relative
+            resolved = target.resolve()
+            if relative.is_absolute() or '..' in relative.parts or design not in resolved.parents:
+                raise ValueError(f'{report} 的原型资源须位于 design/ 内：{name}')
+            yield resolved.relative_to(root).as_posix()
+            if target != resolved:
+                link = next(p for p in [target, *target.parents] if p.is_symlink())
+                yield link.relative_to(root).as_posix()
+
+
 def check_knowledge_git(root, entry):
     if not shutil.which('git'):
         entry['evidence'] = {'status': 'unchecked', 'reason': 'Git 未安装，无法核对证据跟踪状态'}
@@ -276,6 +310,19 @@ def check_knowledge_git(root, entry):
     # discovery to formal document types and exclude raw evidence at the Git boundary.
     paths = [f':(glob,icase)knowledge/{directory}/**/*.md' for directory in CATEGORIES if directory != 'test']
     paths.append(':(glob,icase)knowledge/test/reports/**/*.json')
+    index = pointer_file(root)
+    if index.resolve() == index and index.is_file():
+        official.add(index.relative_to(root).as_posix())
+        current = pointer_entry(index.read_text(encoding='utf-8-sig'), index.parent == root / 'knowledge')
+        if current:
+            prd = Path(os.path.normpath(index.parent / current[1])).relative_to(root)
+            official.add(prd.as_posix())  # A fresh checkout may already be missing the ignored PRD.
+            package = prd.parent.as_posix()
+            patterns = ('*.md', 'acceptance-plan.json', 'acceptance-sources.sha256', 'analysis/competitive-analysis.md',
+                        'design/interaction-check.md', 'design/**/*.html', 'design/**/*.js', 'design/**/*.css',
+                        'design/checks/*.steps', 'design/checks/TC-*.json')
+            paths.extend(f':(glob,icase){package}/{pattern}' for pattern in patterns)
+            official.update(prototype_resources(root, root / package / 'design'))
     for name in ls_files('--others', '--ignored', '--exclude-standard', '--', *paths):
         if not any(part.startswith('.') or part in ('__pycache__', 'node_modules') for part in Path(name).parts):
             official.add(name)

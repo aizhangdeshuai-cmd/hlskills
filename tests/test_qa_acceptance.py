@@ -598,6 +598,26 @@ class CandidateAcceptance(unittest.TestCase):
         self.assertEqual(visual["reference_checks"]["TC-01"]["status"], "passed")
         self.assertEqual(visual["not_run"], ["TC-01"])
         self.assertIn("TC-01", self.run_checks([candidate.name, "green.xml"], 0)["passed"])
+
+        case["viewport"] = recipe["viewport"]
+        self.approve()
+        xml = ET.parse(self.root / "green.xml")  # Includes a service check with no viewport.
+
+        def browser_run(classname, viewport):
+            test = ET.SubElement(xml.getroot(), "testcase", name="test_save[TC-01]", classname=classname)
+            ET.SubElement(ET.SubElement(test, "properties"), "property", name="viewport", value=viewport)
+
+        browser_run("Menu", "1x1")
+        browser_run("Export", "375x812")
+        xml.write(self.root / "business.xml", encoding="utf-8")
+        reports = [candidate.name, "business.xml"]
+        wrong = self.run_checks(reports, 1)
+        self.assertEqual(wrong["invalid_evidence"], ["TC-01"])
+        self.assertIn("Export.test_save[TC-01]", " ".join(wrong["report_errors"]))
+        browser_run("Export", "1x1")
+        xml.write(self.root / "business.xml", encoding="utf-8")
+        self.assertEqual(self.run_checks(reports, 0)["passed"], ["TC-01"])
+
         case["reference"]["business_checkpoints"] = {"AC-01": ["保存后状态"]}
         self.approve()
         self.assertEqual(self.run_checks([candidate.name], 0)["passed"], ["TC-01"])

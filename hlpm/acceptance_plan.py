@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
@@ -410,7 +411,7 @@ def freeze(path, renew):
         if renew:
             temporary.replace(seal)
         else:
-            seal.hardlink_to(temporary)
+            os.link(temporary, seal)
     finally:
         temporary.unlink(missing_ok=True)
 

@@ -1,0 +1,38 @@
+{
+  "entries": {
+    "label": "技能与命令入口",
+    "skills": ["hlsetup"],
+    "hosts": {"claude": "claude_user", "codex": "shared_user", "cursor": "cursor_user"},
+    "modes": {
+      "claude_user": "~/.claude/skills/ 安装技能，~/.claude/commands/ 注册随库命令。",
+      "shared_user": "~/.agents/skills/ 安装技能，按技能名调用。",
+      "cursor_user": "~/.cursor/skills/ 安装技能，按技能名调用。"
+    }
+  },
+  "roles": {
+    "label": "随库角色",
+    "skills": ["hlreview", "hldev"],
+    "hosts": {"claude": "native", "codex": "reference", "cursor": "reference"},
+    "modes": {
+      "native": "安装到 ~/.claude/agents/，可按注册名委派。独立评审记录实际参与者。",
+      "reference": "按任务从本 checkout 的 agents/ 读取角色说明。独立评审另需实际委派并记录参与者。"
+    }
+  },
+  "project_hooks": {
+    "label": "项目提交 hook",
+    "skills": ["hlkb-hooks", "hlhooks"],
+    "hosts": {"claude": "configure_in_project", "codex": "no_adapter", "cursor": "no_adapter"},
+    "modes": {
+      "configure_in_project": "在项目中单独配置 Claude Code 的 hook 并验证触发。hlkb-hooks 安装器需 POSIX 环境。",
+      "no_adapter": "本库未提供该宿主的提交 hook 适配，按项目 AGENTS.md 执行同步检查。"
+    }
+  },
+  "browser_evidence": {
+    "label": "浏览器取证",
+    "skills": ["hlpm", "hltest", "hldeploy"],
+    "hosts": {"claude": "conditional", "codex": "conditional", "cursor": "conditional"},
+    "modes": {
+      "conditional": "优先用会话可用的浏览器或项目工具。本库备用脚本需 Python 3.10+、Playwright 和 Chromium 系浏览器，精确画面对比另需 Pillow。取证须实际执行约定的操作与断言。"
+    }
+  }
+}

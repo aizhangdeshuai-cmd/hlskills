@@ -60,12 +60,20 @@ def verify_screenshots(root, image_dir, images, plan):
 
 def check_nfr(path):
     """Reject placeholder-only non-functional requirements."""
-    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", path.read_text(encoding="utf-8-sig"), flags=re.S)
     template = Path(__file__).with_name("templates") / "non-functional-requirements.md"
-    check_template_prompts(path, text.splitlines(), template.read_text(encoding="utf-8"))
+    template_text = template.read_text(encoding="utf-8")
+    check_template_prompts(path, text.splitlines(), template_text)
     if re.search(r"\{\s*(?:TODO|TBD|待填(?:写)?|待补(?:充)?|待定)\s*\}", text, re.I):
         raise ValueError(f"{path.name} 仍有模板占位内容，请填写或写明不适用原因")
-    body = re.sub(r"^#{1,6}.*$", "", text, flags=re.M)
+    # The template's PRD navigation and authoring instructions carry no requirement of their own.
+    scaffold = {line.strip() for line in template_text.splitlines()}
+    body = "\n".join("" if line.strip() in scaffold else line for line in text.splitlines())
+    # A Markdown table header and its delimiter describe columns, even when there are no data rows.
+    delimiter = r"[ \t]*:?-{3,}:?[ \t]*"
+    body = re.sub(r"^[^|\n]*\|[^\n]*\n[ \t]*\|?" + delimiter + r"(?:\|" + delimiter + r")*\|?[ \t]*$",
+                  "", body, flags=re.M)
+    body = re.sub(r"^ {0,3}#{1,6}(?:[ \t].*)?$", "", body, flags=re.M)
     body = re.sub(r"[|*_>\-—–\s:：。，,.;；!！?？()（）\[\]]+", "", body)
     body = re.sub(r"(?i)TBD|TODO|N/?A|待填写?|待定|待补(?:充)?|待确认|暂无|无", "", body)
     if len(body) < 2 or not re.search(r"\w", body):

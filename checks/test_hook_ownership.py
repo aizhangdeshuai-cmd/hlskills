@@ -57,6 +57,18 @@ class HookOwnership(unittest.TestCase):
         self.call(sys.executable, ROOT / "hl-permission/permissions.py", "--off")
         self.assertEqual(json.loads(self.settings.read_text())["permissions"]["allow"], [preserved])
 
+    def test_upgrade_reports_unowned_legacy_grants_after_enable_and_revoke(self):
+        legacy = [f"Bash(*:{self.project}*)", f"Write({self.project}/**)"]
+        original = {"permissions": {"allow": ["Read(example)", *legacy]}}
+        self.settings.write_text(json.dumps(original))
+        for options in ([], ["--off"]):
+            output = self.call(sys.executable, ROOT / "hl-permission/permissions.py", *options).stdout
+            self.assertIn(str(self.settings), output)
+            self.assertIn("permissions.allow", output)
+            for rule in legacy:
+                self.assertIn(rule, output)
+        self.assertEqual(json.loads(self.settings.read_text()), original)
+
     def stage(self, *paths):
         for name in paths:
             path = self.project / name
@@ -107,6 +119,26 @@ class HookOwnership(unittest.TestCase):
         (self.project / "src/api/order.py").write_text("changed\n")
         event = {"tool_input": {"command": "git commit -am x"}}
         self.assertIn("api:src/api/order.py", self.call("sh", "-c", command, payload=event, code=2).stderr)
+
+    def test_multiline_heredocs_keep_data_separate_from_real_commits(self):
+        self.call(sys.executable, ROOT / "hlkb-hooks/configure.py")
+        hook = json.loads(self.settings.read_text())["hooks"]["PreToolUse"][-1]["hooks"][0]["command"]
+        self.stage("src/api/order.py")
+
+        def check(script, code=0):
+            self.call("bash", "-n", "-c", script)
+            return self.call("sh", "-c", hook, payload={"tool_input": {"command": script}}, code=code)
+
+        check("python3 - <<'PY'\nprint(\"It's ready\")\nPY")
+        for head, indent in (("cat <<'NOTE'", ""), ('cat <<-"NOTE"', "\t"), ("tee notes.txt <<NOTE", ""),
+                             ("""cat > "release notes.md" <<'NOTE'""", ""),
+                             ("""/bin/cat <<'NOTE' > "release notes.md" """, "")):
+            data = head + "\n" + indent + "It's an example: git commit -m docs\n" + indent + "NOTE\n"
+            check(data)
+            blocked = check(data + "git commit -m actual", code=2)
+            self.assertIn("api:src/api/order.py", blocked.stderr)
+        check("bash <<'SH'\ngit commit -m actual\nSH", code=2)
+        check("git -C . \\\n commit -m 'two\nlines'", code=2)
 
     def test_canonical_cases_sync_new_projects_and_legacy_cases_still_work(self):
         route = "src/api/query.ts"

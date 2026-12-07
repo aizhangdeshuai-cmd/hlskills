@@ -45,8 +45,14 @@ class SkillStructure(unittest.TestCase):
     def test_index_lists_every_skill_once(self):
         index = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         linked = re.findall(r"\]\((hl[a-z0-9-]+)/SKILL\.md\)", index)
-        self.assertEqual(len(SKILL_DIRS), 29)
         self.assertEqual(sorted(linked), [path.name for path in SKILL_DIRS])
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for filename, source in (("SKILL.md", index), ("README.md", readme)):
+            with self.subTest(filename=filename):
+                counts = re.findall(r"(\d+)\s*项子技能", source)
+                self.assertTrue(counts, f"{filename} 缺少子技能总数")
+                for count in counts:
+                    self.assertEqual(int(count), len(SKILL_DIRS), f"{filename} 声明的子技能数与实际目录不符")
 
     def test_frontmatter_and_trigger(self):
         for folder in SKILL_DIRS:

@@ -18,7 +18,7 @@
 
 普通检索覆盖现行需求索引、用户手册、规范、用例库与正式报告。旧库中直接位于 `doc/` 或其非版本子目录的手册可按原路径检索、读取和核对来源。按真实包的版本验收时使用 `--handoff`。查“当前交接包”会优先返回生效索引中的指针。迁移后的旧指针标为历史，旧索引中的业务记录仍可按原词检索。
 
-原始证据存放在本地 `test/evidence/`。初始化将 `/test/evidence/` 追加到 `knowledge/.gitignore`，保留原有规则。在 Git 工作树内，`check-project` 对已有库做只读检查，显式建库后也运行同一检查。 `knowledge.evidence` 报告目录的有效忽略状态，以及已跟踪或仍可暂存的原件。 `knowledge.delivery.ignored` 列出被忽略的正式首页、分类 Markdown 和测试报告 JSON，并指出生效规则。任一项冲突返回 2，项目文件和 Git 暂存区保留用户已有的选择。新检出中，本地证据目录可以在首次取证时创建。
+原始证据存放在本地 `test/evidence/`。初始化将 `/test/evidence/` 追加到 `knowledge/.gitignore`，保留原有规则。在 Git 工作树内，`check-project` 对已有库做只读检查，显式建库后也运行同一检查。 `knowledge.evidence` 报告目录的有效忽略状态，以及已跟踪或仍可暂存的原件。 `knowledge.delivery.ignored` 列出被忽略的正式首页、分类 Markdown 和测试报告 JSON，并指出生效规则。索引已选当前交接包时，还核对该包的 Markdown 主文档、验收计划、来源摘要、竞品分析、设计页面及交互检查材料。任一项冲突返回 2，项目文件和 Git 暂存区保留用户已有的选择。新检出中，本地证据目录可以在首次取证时创建。
 
 ## 查找和核对
 

@@ -13,7 +13,9 @@
 | [mattpocock/skills v1.3.2](https://github.com/mattpocock/skills/releases/tag/v1.3.2) | [hlreview](../hlreview/SKILL.md) 搜索目标项目的实际规范，并分别收集规则与需求的审查结论。[hlrefactor](../hlrefactor/SKILL.md) 将模块边界的评估落在真实调用方。 |
 | [UI UX Pro Max v2.15.0](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/releases/tag/v2.15.0) | [hldesign](../hldesign/SKILL.md) 和 [hla11y](../hla11y/SKILL.md) 收录焦点、表单错误恢复、缩放长文本与减少动态效果的检查方法。 |
 | [ECC v2.2.3](https://github.com/affaan-m/ECC/releases/tag/v2.2.3) | [hlresearch](../hlresearch/SKILL.md) 区分一手和二手来源、可比口径与证据缺口后交付调研。[hlmedia](../hlmedia/SKILL.md) 用本地录屏、FFmpeg 与 ffprobe 完成原流程用到的抽帧、剪辑和证据关联。云端视频索引、语义检索不属于当前交付流程。 |
-| [Superpowers v7.0.2](https://github.com/obra/superpowers/releases/tag/v7.0.2) | [hlreview](../hlreview/SKILL.md) 内置接收意见、对照证据和修复后复核的流程；需要独立审查时记录实际使用的上下文。 |
+| [BMAD-METHOD v7.2.0](https://github.com/bmad-code-org/BMAD-METHOD/releases/tag/v7.2.0)（2026-12-05，[MIT](https://github.com/bmad-code-org/BMAD-METHOD/blob/v7.2.0/LICENSE)） | 参考其按变更影响选择流程的做法。[hlpm](../hlpm/SKILL.md#选择本次交付终点)依据本次委托、业务影响和接手人判断何时准备正式交接。 |
+| [Superpowers v7.0.2](https://github.com/obra/superpowers/releases/tag/v7.0.2)（2026-12-05，[MIT](https://github.com/obra/superpowers/blob/v7.0.2/LICENSE)） | [hlreview](../hlreview/SKILL.md) 采用接收意见、对照证据和修复后复核的做法。[hldev](../hldev/SKILL.md) 参考其测试先行流程，按已有验收条件记录高风险新增规则在基线与候选的业务结果。 |
+| [solopreneur 核心 0.6.5 的宿主兼容清单](https://github.com/hanamizuki/solopreneur/blob/34cceaff4ac77b57821499a8f649c0b40a946899/skills-compatibility.json)（2026-12-05，[MIT](https://github.com/hanamizuki/solopreneur/blob/34cceaff4ac77b57821499a8f649c0b40a946899/LICENSE)） | 参考按宿主声明能力的做法。[hlsetup](../hlsetup/SKILL.md) 依据本库的安装行为维护三类宿主清单，供安装前查询与自检共用。 |
 | goal-workflow / pm-skills（原始引用未提供可核实的唯一仓库与版本） | [hlpm](../hlpm/SKILL.md) 保留 v26 已纳入的可验证验收条件、非目标、假设、未决事项负责人与评审证据。跟踪状态为来源待确认。 |
 
 已核对 [UI UX Pro Max v2.15.0 的 LICENSE](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/v2.15.0/LICENSE) 与 [ECC v2.2.3 的 LICENSE](https://github.com/affaan-m/ECC/blob/v2.2.3/LICENSE) 均为 MIT。gstack 当前主分支标示 MIT，但 v1.102.0.0 标签的许可文件未取得，仍待对该固定版本核实。上述许可信息不代替逐文件确认本库实际引用或改编范围。

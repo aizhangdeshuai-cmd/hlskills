@@ -71,3 +71,52 @@ class SplitMiniTest(unittest.TestCase):
         self.assertIn("data-requirements.md", self.check(code=1))
         self.prd.write_text(self.example.replace("开发阶段编写，由订单服务负责人在契约评审前补充。", "[接口契约](../v1/interface-requirements.md)"))
         self.assertIn("interface-requirements.md", self.check(code=1))
+
+    def test_appendix_multiple_links_reports_format_not_missing_file(self):
+        self.criteria.write_text(ACCEPTANCE)
+        choice = "[验收标准](acceptance-criteria.md)、[用例](test-cases.md)"
+        self.prd.write_text(self.example.replace("测试阶段生成", choice))
+        message = self.check(code=1)
+        self.assertIn("仅填写一个 Markdown 链接", message)
+        self.assertIn("用例链接另列一行", message)
+        self.assertNotIn("此分册必交", message)
+
+    def test_appendix_link_with_annotation_reports_format(self):
+        self.criteria.write_text(ACCEPTANCE)
+        choice = "[验收标准](acceptance-criteria.md)（已完成）"
+        self.prd.write_text(self.example.replace("测试阶段生成", choice))
+        self.assertIn("仅填写一个 Markdown 链接", self.check(code=1))
+
+    def test_appendix_single_link_and_separate_cases_row_are_accepted(self):
+        self.criteria.write_text(ACCEPTANCE)
+        document = self.example.replace("测试阶段生成", "[验收标准](acceptance-criteria.md)")
+        document = document.rstrip() + "\n| 详细用例 | [用例](./test-cases.md) |\n"
+        self.prd.with_name("test-cases.md").write_text("# 用例待测试阶段补齐")
+        self.prd.write_text(document)
+        self.check(code=0)
+        self.prd.with_name("test-cases.md").unlink()
+        self.assertIn("test-cases.md", self.check(code=1))
+
+    def test_test_stage_validates_the_registered_cases_destination(self):
+        self.criteria.write_text(ACCEPTANCE)
+        self.prd.with_name("test-cases.md").write_text(
+            "## 订单验收\n| TC | 关联 AC | 前置条件 | 输入与操作 | 预期结果 |\n|---|---|---|---|---|\n"
+            "| TC-21 | AC-12 | 可见订单 60 条 | 省略 limit 查询 | 返回前 50 条 |\n"
+            "| TC-22 | AC-13 | 相同 60 条订单 | 显式 limit=20 | 返回前 20 条 |\n")
+        ready = (self.example.replace("测试阶段生成", "[验收标准](acceptance-criteria.md)")
+                 .replace("分别查询充足和不足一页的订单。", "TC-21")
+                 .replace("显式传入旧分页参数查询。", "TC-22"))
+        for target, error in (("test-cases.md", ""), ("test-cases.md#订单验收", ""),
+                              ("test-cases.md#旧标题", "找不到详细用例锚点"),
+                              ("../v1/test-cases.md", "应链接本版同目录")):
+            self.prd.write_text(ready.rstrip() + f"\n| 详细用例 | [用例]({target}) |\n")
+            result = self.check("--stage", "test", code=int(bool(error)))
+            if error:
+                self.assertIn(f"prd.md:{len(self.prd.read_text().splitlines())}", result)
+                self.assertIn(error, result)
+
+    def test_appendix_valid_link_missing_file_keeps_file_diagnostic(self):
+        self.prd.write_text(self.example.replace("测试阶段生成", "[验收标准](acceptance-criteria.md)"))
+        message = self.check(code=1)
+        self.assertIn("acceptance-criteria.md 缺失或未指向本版独立分册", message)
+        self.assertNotIn("仅填写一个 Markdown 链接", message)

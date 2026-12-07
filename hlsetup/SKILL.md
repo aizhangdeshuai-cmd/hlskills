@@ -11,12 +11,16 @@ description: hlskills 一键安装与部署，支持 Claude Code / Codex / Curso
 
 ## 从指定 checkout 安装
 
-从用户选定的 hlskills 仓库根运行 `python3 hlsetup/install.py <平台>`，平台取 `claude`、`codex`、`cursor` 或 `all`。安装器以自身所在 checkout 为来源。总入口使用每个 checkout 独立的导航目录，复制当前索引并链接其专项技能与同源资料，开发目录中的历史快照位于宿主发现范围之外。更新索引后重跑安装。Claude 的技能、命令、角色分别链接到 `~/.claude/{skills,commands,agents}`。Codex 使用用户技能目录 `~/.agents/skills/`。Cursor 使用 `~/.cursor/skills/`。[Codex 官方技能目录](https://developers.openai.com/codex/skills/)
+安装前运行 `python3 hlsetup/install.py all --capabilities` 查看各宿主的技能入口、角色委派方式、项目 hook 和浏览器取证条件。将 `all` 换成宿主名可只看该宿主。查询和安装后的 `--check` 读取同一份[宿主能力清单](capabilities.json)。能力查询只读，空主目录也可运行。项目 hook 启用后按[验证步骤](../hlhooks/SKILL.md#验证-hooks-是否生效)检查触发。浏览器按[操作与断言](../browser_tools/README.md#操作与断言)核对目标场景。
+
+从用户选定的 hlskills 仓库根运行 `python3 hlsetup/install.py <平台>`，平台取 `claude`、`codex`、`cursor` 或 `all`。安装器以自身所在 checkout 为来源，入口位置见上面的能力查询。总入口使用每个 checkout 独立的导航目录，复制当前索引并链接其专项技能与同源资料。更新索引后重跑安装。
 
 ```bash
 python3 hlsetup/install.py claude
 python3 hlsetup/install.py claude --check
 ```
+
+沿用单独复制的旧安装布局时，若脚本旁缺少 `capabilities.json`，`--capabilities` 返回非零。`--check` 会报告缺失的清单，继续核对已安装的入口，并按入口检查结果返回。
 
 `--check` 检查缺失、来源冲突和随版本退役的已安装入口，发现问题即返回非零。更新本 checkout 后再次安装即可补新入口并清理旧名。旧版若在宿主专属目录同时保留了指向本 checkout 的总链接与子技能链接，安装器可以接管同名、同源的旧链接。Codex 迁移时先建立共享入口，再撤下 `~/.codex/skills/` 中原属本库的链接。发现其他 checkout 的同名副本时先核对其本地修改，需保留的副本移出发现目录再重试。
 
@@ -32,7 +36,7 @@ python3 hlsetup/install.py claude --uninstall
 
 ## 候选包验收
 
-CI 从候选提交运行 `git archive`，在解包目录执行 `python3 -B -m unittest discover -s tests` 和 `python3 -B -m unittest discover -s checks`。归档携带安装、入口结构和关键业务回归，也包含使用本地 HTML 的浏览器冒烟测试。按[候选归档工作流](../.github/workflows/verify-skills.yml)准备 Python 依赖、Chromium 和 Codex CLI。开发机另存的历史交付案例用于扩展回归。
+CI 从候选提交运行 `git archive`，在解包目录分别对 `tests`、`checks` 和 `browser_tools` 执行 `python3 -B -m unittest discover -s <目录>`。三组检查覆盖安装、入口结构、关键业务和真实浏览器回归。按[候选归档工作流](../.github/workflows/verify-skills.yml)准备 Python 依赖、Chromium 和 Codex CLI。开发机另存的历史交付案例用于扩展回归。
 
 维护者可将候选归档解到空目录，在独立的宿主账户中从解包目录执行上面的安装和 `--check`。检查输出的“技能来源”是否为该解包目录，再重开宿主，核对 `hlskills` 和 `hlpm` 的来源路径。任一入口缺失或指向其他副本时，记录宿主、候选路径和安装器诊断后复验。
 

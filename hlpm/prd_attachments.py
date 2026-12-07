@@ -1,6 +1,7 @@
 """Validate a split PRD's appendix decisions and the selected chapter files."""
 from pathlib import Path
 import re
+from urllib.parse import unquote
 
 from enterprise_content import require_body
 from enterprise_prd import check_acceptance_index, check_sequence, check_template_prompts, outline
@@ -23,28 +24,40 @@ def selected_supplements(path, rows, *, mini=False, stage="test"):
     for header, values, headings, location in rows:
         if header != ["内容", "产品阶段安排"] or not any(re.match(appendix, h) for h in headings):
             continue
-        if not values or values[0] not in SUPPLEMENTS:
-            continue  # The same appendix may also list a prototype or detailed test cases.
+        if not values or (values[0] not in SUPPLEMENTS and values[0] != "详细用例"):
+            continue  # Other appendix entries may describe the prototype.
         if len(values) != 2 or values[0] in seen:
             raise ValueError(f"{location} 附录分册登记项无效或重复：{' | '.join(values)}")
         label, choice = values
-        chapter, filename = SUPPLEMENTS[label]
+        chapter, filename = SUPPLEMENTS.get(label, (None, "test-cases.md"))
         seen.add(label)
         link = re.fullmatch(r"\[[^\]\n]+\]\(([^)\n]+)\)", choice)
         if not link:
-            if chapter == 14 and choice == "测试阶段生成" and stage == "prd":
+            if chapter in (14, None) and choice == "测试阶段生成" and stage == "prd":
                 continue
-            if (chapter != 14 and "](" not in choice and
+            if (chapter in (8, 9) and "](" not in choice and
                     re.match(r"^(?:开发阶段编写|产品阶段不生成|本期不涉及)(?:$|[\s：:，,。；;（(、·—-])", choice)):
                 continue
+            if chapter is None:
+                raise ValueError(f"{location} 详细用例请登记本版 [{label}]({filename})")
+            if "](" in choice:
+                raise ValueError(f"{location} {label} 的产品阶段安排仅填写一个 Markdown 链接："
+                                 f"[分册]({filename})；用例链接另列一行，说明放表外")
             raise ValueError(f"{location} {label} 请登记本版 {filename} 的链接"
                              + ("，此分册必交" if chapter == 14 else "或已确认的产品阶段安排"))
-        if link[1] not in {filename, "./" + filename}:
+        destination, _, fragment = link[1].partition("#") if chapter is None else (link[1], "", "")
+        if destination not in {filename, "./" + filename}:
             raise ValueError(f"{location} {label} 应链接本版同目录的 {filename}")
         target = root / filename
         if not target.is_file() or not target.resolve().is_relative_to(root) or target.samefile(path):
             raise ValueError(f"{location} {filename} 缺失或未指向本版独立分册")
-        files[chapter] = target
+        if fragment:
+            from prototype_checks import markdown_section
+            lines, _ = read_markdown(target, parse_declaration=False)
+            if markdown_section(lines, unquote(fragment)) is None:
+                raise ValueError(f"{location} {filename} 中找不到详细用例锚点 #{fragment}")
+        if chapter is not None:  # The spec digest already includes the independent test-cases.md.
+            files[chapter] = target
     missing = SUPPLEMENTS.keys() - seen
     if missing:
         raise ValueError(f"{path.name} 附录「内容 | 产品阶段安排」缺少：{'、'.join(sorted(missing))}")
